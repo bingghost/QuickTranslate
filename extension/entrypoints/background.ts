@@ -7,6 +7,9 @@ const selectionMenu = 'translate-selection';
 const pageMenu = 'translate-page';
 
 export default defineBackground(() => {
+  const translations = new Map<string, AbortController>();
+  const jobKey = (sender: Browser.runtime.MessageSender, requestId: string) =>
+    `${sender.documentId ?? sender.tab?.id ?? 'extension'}:${requestId}`;
   browser.runtime.onInstalled.addListener(() => {
     browser.contextMenus.create({ id: selectionMenu, title: '翻译选中文字', contexts: ['selection'] });
     browser.contextMenus.create({
@@ -40,6 +43,11 @@ export default defineBackground(() => {
       void showInSettings(message.transfer).then(() => respond(true), () => respond(false));
       return true;
     }
+    if (message?.type === 'local:cancel' && typeof message.requestId === 'string') {
+      translations.get(jobKey(sender, message.requestId))?.abort();
+      respond(true);
+      return;
+    }
     if (message?.type !== 'local:translate') return;
     const { pair, texts } = message as { pair?: LanguagePair; texts?: string[] };
     if (!pair || typeof pair.sourceLanguage !== 'string' || typeof pair.targetLanguage !== 'string'
@@ -48,13 +56,20 @@ export default defineBackground(() => {
       respond({ ok: false, code: 'INVALID_REQUEST' });
       return;
     }
-    void translateLocally(pair, texts).then(
+    const key = typeof message.requestId === 'string' ? jobKey(sender, message.requestId) : undefined;
+    if (key && translations.has(key)) {
+      respond({ ok: false, code: 'INVALID_REQUEST' });
+      return;
+    }
+    const controller = key ? new AbortController() : undefined;
+    if (key && controller) translations.set(key, controller);
+    void translateLocally(pair, texts, { signal: controller?.signal, partial: Boolean(key) }).then(
       (translations) => respond({ ok: true, translations }),
       (error: unknown) => respond({
         ok: false,
-        code: error instanceof LocalTranslationError ? error.code : 'LOCAL_FAILED',
+        code: controller?.signal.aborted ? 'CANCELLED' : error instanceof LocalTranslationError ? error.code : 'LOCAL_FAILED',
       }),
-    );
+    ).finally(() => { if (key) translations.delete(key); });
     return true;
   });
 });
@@ -78,6 +93,7 @@ const restrictedPage = '当前页面限制扩展访问，试试普通网页或�
 function isPageCommand(command: unknown): command is PageCommand {
   if (!command || typeof command !== 'object' || !('type' in command)) return false;
   return command.type === 'page:start' || command.type === 'page:status' || command.type === 'page:restore'
+    || command.type === 'page:pause' || command.type === 'page:resume' || command.type === 'page:retry'
     || (command.type === 'page:mode' && 'mode' in command && ['bilingual', 'translation'].includes(String(command.mode)));
 }
 

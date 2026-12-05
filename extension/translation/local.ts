@@ -60,8 +60,8 @@ export async function localAvailability(pair: LanguagePair): Promise<Availabilit
 export async function translateLocally(
   pair: LanguagePair,
   texts: string[],
-  options: { prepare?: boolean; progress?: (fraction: number) => void; signal?: AbortSignal } = {},
-): Promise<string[]> {
+  options: { prepare?: boolean; progress?: (fraction: number) => void; signal?: AbortSignal; partial?: boolean } = {},
+): Promise<Array<string | null>> {
   options.signal?.throwIfAborted();
   if (pair.sourceLanguage === pair.targetLanguage) return texts;
 
@@ -79,7 +79,12 @@ export async function translateLocally(
     const results = [];
     for (const text of texts) {
       options.signal?.throwIfAborted();
-      results.push(await session.translate(text, options.signal ? { signal: options.signal } : undefined));
+      try {
+        results.push(await session.translate(text, options.signal ? { signal: options.signal } : undefined));
+      } catch (error) {
+        if (!options.partial || options.signal?.aborted) throw error;
+        results.push(null);
+      }
     }
     return results;
   } finally {

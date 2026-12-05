@@ -1,6 +1,6 @@
 export type PageMode = 'bilingual' | 'translation';
 export type PageState = {
-  phase: 'idle' | 'running' | 'done' | 'failed';
+  phase: 'idle' | 'running' | 'paused' | 'done' | 'failed';
   mode: PageMode;
   completed: number;
   total: number;
@@ -11,6 +11,9 @@ export type PageCommand =
   | { type: 'page:start' }
   | { type: 'page:mode'; mode: PageMode }
   | { type: 'page:restore' }
+  | { type: 'page:pause' }
+  | { type: 'page:resume' }
+  | { type: 'page:retry' }
   | { type: 'page:status' };
 
 export const originalState: PageState = { phase: 'idle', mode: 'bilingual', completed: 0, total: 0 };

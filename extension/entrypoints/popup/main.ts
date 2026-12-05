@@ -4,12 +4,18 @@ import { originalState, type PageCommand, type PageMode, type PageState } from '
 const start = document.querySelector<HTMLButtonElement>('#translate-page')!;
 const pageMode = document.querySelector<HTMLSelectElement>('#page-mode')!;
 const restore = document.querySelector<HTMLButtonElement>('#restore-page')!;
+const pause = document.querySelector<HTMLButtonElement>('#pause-page')!;
+const resume = document.querySelector<HTMLButtonElement>('#resume-page')!;
+const retry = document.querySelector<HTMLButtonElement>('#retry-page')!;
 const status = document.querySelector<HTMLParagraphElement>('#page-status')!;
 const currentTab = browser.tabs.query({ active: true, currentWindow: true }).then(([tab]) => tab?.id);
 
 function render(state: PageState) {
   start.disabled = state.phase === 'running';
   restore.disabled = pageMode.disabled = state.phase === 'idle' || state.total === 0;
+  pause.hidden = state.phase !== 'running';
+  resume.hidden = state.phase !== 'paused';
+  retry.hidden = state.phase !== 'failed' || !state.total;
   pageMode.value = state.mode;
   status.textContent = state.error ?? (state.phase === 'idle' ? '' : `已翻译 ${state.completed} / ${state.total} 段`);
 }
@@ -31,6 +37,9 @@ browser.runtime.onMessage.addListener((message, sender) => {
 });
 start.addEventListener('click', () => { void command({ type: 'page:start' }); });
 restore.addEventListener('click', () => { void command({ type: 'page:restore' }); });
+pause.addEventListener('click', () => { void command({ type: 'page:pause' }); });
+resume.addEventListener('click', () => { void command({ type: 'page:resume' }); });
+retry.addEventListener('click', () => { void command({ type: 'page:retry' }); });
 pageMode.addEventListener('change', () => { void command({ type: 'page:mode', mode: pageMode.value as PageMode }); });
 void command({ type: 'page:status' });
 
