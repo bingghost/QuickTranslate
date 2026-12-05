@@ -6,6 +6,7 @@ import { getPreferences, httpOrigin, isSiteMode, sitePrefix, type SiteMode } fro
 import { getSiteMode, syncSites } from '../translation/site-access';
 import { nativeRequest } from '../translation/native-helper';
 import { allowedProvider, liveOfficialProvider } from '../translation/provider-settings';
+import { memoryConsentKey, memoryOrigin, memorySample, memoryTranslate } from '../translation/mymemory';
 
 const selectionMenu = 'translate-selection';
 const pageMenu = 'translate-page';
@@ -42,6 +43,11 @@ export default defineBackground(() => {
 
   browser.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== browser.runtime.id) return;
+    if (message?.type === 'mymemory:test' && sender.url?.startsWith(browser.runtime.getURL('/'))) {
+      void translateWithMemory({ sourceLanguage: 'en', targetLanguage: 'zh' }, [memorySample])
+        .then(respond, () => respond({ ok: false, code: 'NETWORK' }));
+      return true;
+    }
     if (message?.type === 'native:request' && sender.url?.startsWith(browser.runtime.getURL('/'))
       && (message.operation === 'hello' || message.operation === 'openSettings'
         || (message.operation === 'credentialStatus' && ['deepl', 'openai', 'claude'].includes(message.provider))
@@ -110,6 +116,10 @@ export default defineBackground(() => {
         return payload ? nativeRequest('translate', { ...payload, ...pair, texts }, controller?.signal)
           : { ok: false, code: 'PROVIDER_CONSENT_REQUIRED' };
       }
+      if (engine === 'mymemory') {
+        if (message.wholePage || texts.length !== 1) return { ok: false, code: 'MEMORY_SHORT_ONLY' };
+        return translateWithMemory(pair, texts, controller?.signal);
+      }
       return { ok: false, code: 'PROVIDER_UNAVAILABLE' };
     }).then(
       respond,
@@ -121,6 +131,14 @@ export default defineBackground(() => {
     return true;
   });
 });
+
+async function translateWithMemory(pair: LanguagePair, texts: string[], signal?: AbortSignal) {
+  const consent = (await browser.storage.local.get(memoryConsentKey))[memoryConsentKey] === true;
+  if (!consent || !await browser.permissions.contains({ origins: [memoryOrigin] })) {
+    return { ok: false, code: 'PROVIDER_CONSENT_REQUIRED' };
+  }
+  return memoryTranslate(texts[0]!, pair, { signal });
+}
 
 async function updateSiteMode(tabId: number, mode: SiteMode, expectedOrigin: string) {
   const origin = httpOrigin((await browser.tabs.get(tabId)).url);

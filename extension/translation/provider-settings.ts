@@ -48,6 +48,8 @@ export function providerError(code: unknown) {
     case 'INVALID_RESPONSE': return '服务返回的译文不完整或格式有误。';
     case 'TRUNCATED_RESPONSE': return '服务的输出已截断，可以缩短待译文本后再试。';
     case 'INPUT_TOO_LARGE': return '文本超过当前服务的单次上限。';
+    case 'MEMORY_SHORT_ONLY': return 'MyMemory 只用于短句翻译。';
+    case 'NETWORK': return '无法连接所选服务，请检查网络。';
     case 'UNSUPPORTED_LANGUAGE': return '所选服务不支持这组语言。';
     case 'TIMEOUT':
     case 'HELPER_TIMEOUT': return '等待响应超时，请检查网络或服务状态。';

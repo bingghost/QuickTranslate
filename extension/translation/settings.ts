@@ -60,6 +60,6 @@ export function isSiteMode(value: unknown): value is SiteMode {
 
 export function engineNotice(engine: Engine, wholePage: boolean) {
   if (engine === 'local') return undefined;
-  if (engine === 'mymemory') return wholePage ? 'MyMemory 用于短句。请切换整页翻译引擎。' : '请在设置页启用 MyMemory。';
+  if (engine === 'mymemory') return wholePage ? 'MyMemory 用于短句。请切换整页翻译引擎。' : undefined;
   return '请在设置页配置此官方服务。';
 }

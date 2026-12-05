@@ -26,6 +26,7 @@
 | `npm run check:site` | 用临时扩展副本及预授予的本地站点权限，复验站点隔离、重启保存和注销自动注入 |
 | `npm run check:site:prompt` | 用原始扩展和可见临时 Chrome 配置复验原生可选权限。如 Chrome 弹出权限窗口，选择允许测试站点 |
 | `npm run check:native:window` | 以临时 Chrome 配置注册并握手，在隔离钥匙串中验证原生窗保存、替换、删除密钥和锁定提示。结束后清理测试注册和临时钥匙串 |
+| `npm run check:mymemory` | 用隔离扩展发送固定样句到真实 MyMemory，复验短句响应和整页限制 |
 | `npm run build` | 生成可加载目录 `extension/.output/chrome-mv3/` |
 | `npm run zip` | 构建并生成带版本号的扩展 ZIP，位于 `extension/.output/` |
 | `npm run build:swift` | 构建 Mac 助手工程。直接试跑当前骨架用 `swift run --package-path mac-helper` |

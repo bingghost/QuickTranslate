@@ -155,6 +155,7 @@ function showCard(text: string) {
       if (revision !== current) return;
       root.querySelector('strong')!.textContent = engineNames[preferences.engine as keyof typeof engineNames];
       const official = liveOfficialProvider(preferences.engine);
+      const usesCloud = official || preferences.engine === 'mymemory';
       const notice = official ? undefined : engineNotice(preferences.engine, false);
       if (notice) {
         result.textContent = notice;
@@ -190,9 +191,9 @@ function showCard(text: string) {
         retry.hidden = false;
         return;
       }
-      result.textContent = official ? providerError(response?.code)
+      result.textContent = usesCloud ? providerError(response?.code)
         : response?.code === 'UNSUPPORTED_LANGUAGE' ? '本机翻译不支持这组语言。' : '翻译失败，请重试。';
-      settings.hidden = !official;
+      settings.hidden = !usesCloud;
       retry.hidden = false;
     } catch {
       if (revision === current) {
