@@ -5,6 +5,7 @@ import { defaultPreferences, engineNames, engineNotice, sitePrefix, type SiteMod
 import { liveOfficialProvider, providerError } from '../translation/provider-settings';
 import { samePageUrl } from '../translation/page-state';
 import { translationRequestId } from '../translation/request-id';
+import { extensionAlive } from '../translation/extension-context';
 
 const runtime = globalThis as typeof globalThis & { huayueSelectionInstalled?: boolean };
 
@@ -24,6 +25,7 @@ export default defineUnlistedScript(() => {
   }
 
   async function refreshMode() {
+    if (!extensionAlive()) return;
     const current = ++generation;
     const mode = await browser.runtime.sendMessage({ type: 'selection:site-mode' }).catch(() => 'manual');
     if (current !== generation) return;
@@ -55,6 +57,10 @@ export default defineUnlistedScript(() => {
   }
 
   function selectionChanged(event: Event) {
+    if (!extensionAlive()) {
+      resetSelection();
+      return;
+    }
     checkRoute();
     if (!event.isTrusted || siteMode === 'manual' || (event.target instanceof Element
       && event.target.closest('#huayue-selection,#huayue-selection-button,input,textarea,[contenteditable]:not([contenteditable=false])'))) return;
@@ -82,7 +88,7 @@ export default defineUnlistedScript(() => {
     trigger.type = 'button';
     trigger.textContent = '译';
     trigger.setAttribute('aria-label', '翻译选中文字');
-    trigger.style.cssText = 'padding:4px 8px;color:#17211b;background:#edf5e9;border:1px solid #b4c5ad;border-radius:5px;cursor:pointer';
+    trigger.style.cssText = 'width:28px;height:28px;padding:0;font:500 14px/1 system-ui,sans-serif;color:#fff;background:#c4402a;border:0;border-radius:8px;box-shadow:0 2px 8px #1f1d1a33;cursor:pointer';
     trigger.addEventListener('mousedown', (event) => event.preventDefault());
     trigger.addEventListener('click', (event) => {
       if (event.isTrusted) openCard(chosen, true);
@@ -129,11 +135,21 @@ function showCard(text: string) {
   root.innerHTML = `
     <style>
       :host{all:initial;position:fixed;z-index:2147483647;display:block;width:min(320px,calc(100vw - 24px));
-        font:14px/1.5 system-ui,sans-serif;color:#17211b;color-scheme:light}
-      section{padding:12px;background:#fbfdf8;border:1px solid #b4c5ad;border-radius:10px;box-shadow:0 8px 28px #15201b26}
-      header,footer{display:flex;align-items:center;justify-content:space-between;gap:8px}
-      p{margin:8px 0;overflow-wrap:anywhere;white-space:pre-wrap;max-height:190px;overflow:auto}
-      button{font:inherit;padding:3px 8px;background:#edf5e9;border:1px solid #b4c5ad;border-radius:5px;color:inherit;cursor:pointer}
+        font:14px/1.5 system-ui,sans-serif;color-scheme:light dark;
+        --surface:#fff;--text:#1f1d1a;--muted:#8a857d;--line:#1f1d1a1a;--hover:#1f1d1a0d}
+      @media (prefers-color-scheme:dark){:host{--surface:#262422;--text:#eeece8;--muted:#85807a;--line:#eeece81a;--hover:#eeece80f}}
+      section{padding:12px 16px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:12px;
+        box-shadow:0 8px 24px #1f1d1a29}
+      header,footer{display:flex;align-items:center;gap:8px}
+      header{justify-content:space-between;color:var(--muted);font-size:12px}
+      strong{font-weight:500}
+      p{margin:4px 0 8px;overflow-wrap:anywhere;white-space:pre-wrap;max-height:192px;overflow:auto}
+      button{height:28px;padding:0 8px;font:inherit;font-size:13px;color:inherit;background:none;border:1px solid var(--line);
+        border-radius:8px;cursor:pointer}
+      button:hover{background:var(--hover)}
+      button:focus-visible{outline:2px solid #c4402a;outline-offset:1px}
+      #close{width:28px;margin-right:-8px;padding:0;font-size:16px;line-height:1;color:var(--muted);border-color:transparent}
+      footer:not(:has(button:not([hidden]))){display:none}
       [hidden]{display:none}
     </style>
     <section role="dialog" aria-label="快译翻译">
@@ -166,7 +182,7 @@ function showCard(text: string) {
   }
 
   function cancelRequest() {
-    if (!requestId) return;
+    if (!requestId || !extensionAlive()) return;
     void browser.runtime.sendMessage({ type: 'local:cancel', requestId }).catch(() => {});
     requestId = undefined;
   }

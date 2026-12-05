@@ -1,10 +1,11 @@
 import { browser } from 'wxt/browser';
 import { chromeLanguage, detectSource } from '../translation/local';
-import { displayBlock, findBlocks, restoreBlock, type PageBlock } from '../translation/page-content';
+import { displayBlock, findBlocks, paragraphBreak, restoreBlock, type PageBlock } from '../translation/page-content';
 import { originalState, samePageUrl, type PageCommand, type PageMode, type PageState } from '../translation/page-state';
 import { defaultPreferences, engineNotice, type Engine } from '../translation/settings';
 import { liveOfficialProvider, providerError } from '../translation/provider-settings';
 import { translationRequestId } from '../translation/request-id';
+import { extensionAlive } from '../translation/extension-context';
 
 const runtime = globalThis as typeof globalThis & { huayuePageInstalled?: boolean };
 const batchSize = 8;
@@ -18,6 +19,10 @@ export default defineUnlistedScript(() => {
   let job: PageJob | undefined;
 
   function progress(state: PageState) {
+    if (!extensionAlive()) {
+      retire();
+      return;
+    }
     void browser.runtime.sendMessage({ type: 'page:progress', state }).catch(() => {});
   }
 
@@ -25,6 +30,15 @@ export default defineUnlistedScript(() => {
     job?.dispose();
     job = undefined;
     progress(originalState);
+  }
+
+  // Puts the page back and stops for good: a reloaded extension injects a fresh script.
+  function retire() {
+    const stale = job;
+    job = undefined;
+    stale?.dispose();
+    window.removeEventListener('pagehide', restore);
+    runtime.huayuePageInstalled = false;
   }
 
   window.addEventListener('pagehide', restore);
@@ -158,7 +172,7 @@ class PageJob {
     window.removeEventListener('popstate', this.checkRoute);
     window.navigation?.removeEventListener('currententrychange', this.checkRoute);
     window.removeEventListener('scroll', this.onScroll, true);
-    for (const requestId of this.inFlight.keys()) {
+    for (const requestId of extensionAlive() ? this.inFlight.keys() : []) {
       void browser.runtime.sendMessage({ type: 'local:cancel', requestId }).catch(() => {});
     }
     this.inFlight.clear();
@@ -263,7 +277,9 @@ class PageJob {
     for (const block of this.blocks.values()) {
       if (block.parts.every((part) => this.cache.has(part))) {
         completed += 1;
-        const translation = block.parts.map((part) => this.cache.get(part)).join(/^zh|^ja/.test(this.targetLanguage) ? '' : ' ');
+        const joint = /^zh|^ja/.test(this.targetLanguage) ? '' : ' ';
+        const translation = block.paragraphs.map((pieces) => pieces.map((piece) => this.cache.get(piece)).join(joint))
+          .join(paragraphBreak);
         const applied = block.applied !== undefined && block.singleText?.data === block.applied;
         if (translation !== block.translation || (translation !== block.text && !applied && !block.line?.isConnected)) {
           block.translation = translation;

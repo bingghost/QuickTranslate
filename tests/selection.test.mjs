@@ -209,6 +209,15 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
       document.body.innerHTML = `
         <main><p id="first">Visible text should be translated before very distant text.</p>
         <p id="repeat">Visible text should be translated before very distant text.</p>
+        <div id="post"><span>A post built from </span><a href="#topic"><span>nested spans</span></a><span> has no paragraph tag.</span>
+          <div id="meta"><span>Posted earlier today by the author</span></div>
+          <div id="label"><span>4.9M Views</span> <a href="#tag">#Sample</a></div></div>
+        <div id="paragraphs" style="white-space:pre-wrap"><span>The opening paragraph of a post.
+
+The closing paragraph
+of the same post.</span></div>
+        <div style="height:24px"><h2 id="bar" style="margin:0;font-size:16px;line-height:24px">Post</h2></div>
+        <noscript><p>Enable scripts to read this sample page.</p></noscript>
         <div style="height:3500px"></div>
         <p id="far">Distant paragraph becomes visible only after scrolling.</p></main>`;
     });
@@ -216,7 +225,18 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
     await startPage();
     await page.waitForSelector('#first [data-huayue-translation]');
     await page.waitForSelector('#repeat [data-huayue-translation]');
-    assert.equal(await worker.evaluate(() => globalThis.testInputs.length), 1);
+    await page.waitForSelector('#post > [data-huayue-translation]');
+    await page.waitForSelector('#meta > [data-huayue-translation]');
+    assert.deepEqual((await worker.evaluate(() => globalThis.testInputs)).sort(), [
+      'A post built from nested spans has no paragraph tag.', 'Post', 'Posted earlier today by the author',
+      'The closing paragraph of the same post.', 'The opening paragraph of a post.',
+      'Visible text should be translated before very distant text.',
+    ]);
+    assert.equal(await page.$eval('#paragraphs > [data-huayue-translation]', (line) => line.textContent),
+      '第二句话跨行继续。\n\n第二句话跨行继续。');
+    assert.equal(await page.$('#label [data-huayue-translation]'), null);
+    assert.equal(await page.$eval('#bar [data-huayue-translation]', (line) => getComputedStyle(line).display), 'inline');
+    assert.equal(await page.$eval('#post > [data-huayue-translation]', (line) => getComputedStyle(line).display), 'block');
     assert.equal(await page.$('#far [data-huayue-translation]'), null);
 
     await pageCommand('page:pause');
@@ -227,7 +247,7 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
       document.querySelector('#long').textContent = Array.from({ length: 100 }, (_, index) => `Long paragraph sentence ${index} to divide into safe batches.`).join(' ');
     });
     await new Promise((resolve) => setTimeout(resolve, 160));
-    assert.equal(await worker.evaluate(() => globalThis.testInputs.length), 1);
+    assert.equal(await worker.evaluate(() => globalThis.testInputs.length), 6);
     await pageCommand('page:resume');
     await page.waitForSelector('#far [data-huayue-translation]');
     await page.waitForSelector('#long [data-huayue-translation]');
@@ -346,6 +366,18 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
       ?.querySelector('#result').textContent === '浏览器');
     await startPage();
     await page.waitForSelector('#word [data-huayue-translation]');
+
+    // Reloading the extension orphans its scripts in the open page. They stand down without throwing.
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await worker.evaluate(() => chrome.runtime.reload()).catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await page.evaluate(() => document.body.append(Object.assign(document.createElement('p'), { textContent: 'A paragraph added after the reload.' })));
+    await page.waitForSelector('[data-huayue-translation]', { hidden: true });
+    await page.click('#sentence', { count: 3 });
+    await page.waitForSelector('#huayue-selection', { hidden: true });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.deepEqual(errors, []);
   } finally {
     await chrome?.close();
     server.close();
