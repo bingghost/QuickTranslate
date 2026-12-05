@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import type { NativePayload, NativeProvider } from './native-helper';
 
-export const activeOfficialProviders: readonly NativeProvider[] = ['deepl', 'openai'];
+export const activeOfficialProviders: readonly NativeProvider[] = ['deepl', 'openai', 'claude'];
 const prefix = 'official-provider:';
 
 export function liveOfficialProvider(value: unknown): value is NativeProvider {

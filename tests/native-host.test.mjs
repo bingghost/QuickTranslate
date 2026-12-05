@@ -68,7 +68,7 @@ test('隔离 Chrome 连接已注册 Mac 助手并识别注销后的断连', { ti
     await options.goto(`chrome-extension://${extension.id}/options.html`);
     await options.click('#check-helper');
     await options.waitForFunction(() => document.querySelector('#helper-status').textContent.includes('已连接'));
-    for (const provider of ['deepl', 'openai']) {
+    for (const provider of ['deepl', 'openai', 'claude']) {
       const form = `form[data-provider="${provider}"]`;
       await options.waitForSelector(form + ' fieldset:not([disabled])');
       await options.click(form + ' [data-test-provider]');

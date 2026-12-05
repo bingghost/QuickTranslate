@@ -45,8 +45,10 @@ struct OfficialTranslation {
             let request = try OpenAIRequest.make(input, credential: credential)
             let body = try await perform(request, provider: input.provider)
             return try OpenAIRequest.decode(body, count: input.texts.count)
-        default:
-            throw TranslationFailure.invalidRequest
+        case .claude:
+            let request = try ClaudeRequest.make(input, credential: credential)
+            let body = try await perform(request, provider: input.provider)
+            return try ClaudeRequest.decode(body, count: input.texts.count)
         }
     }
 
@@ -65,6 +67,7 @@ struct OfficialTranslation {
             if code == "insufficient_quota" { throw TranslationFailure.quotaExceeded }
             if response.statusCode == 404 || code == "model_not_found" { throw TranslationFailure.invalidModel }
         }
+        if provider == .claude && response.statusCode == 404 { throw TranslationFailure.invalidModel }
         switch response.statusCode {
         case 200..<300:
             guard data.count <= 256 * 1024 else { throw TranslationFailure.invalidResponse }
