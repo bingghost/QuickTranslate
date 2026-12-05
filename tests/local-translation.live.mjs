@@ -154,7 +154,7 @@ async function withExtension(profile, args, check, extensionPath = output) {
   }
 }
 
-test('从划阅首次准备语言包，断网重启后由后台翻译新句', { timeout: 150_000 }, async (t) => {
+test('从快译首次准备语言包，断网重启后由后台翻译新句', { timeout: 150_000 }, async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), 'huayue-live-'));
   const profile = join(sandbox, 'profile');
   try {
@@ -209,7 +209,7 @@ test('从划阅首次准备语言包，断网重启后由后台翻译新句', { 
       if (release) {
         await chrome.uninstallExtension(id);
         assert.equal((await chrome.extensions()).has(id), false);
-        t.diagnostic('Chrome 移除发布包扩展后，列表中已无划阅');
+        t.diagnostic('Chrome 移除发布包扩展后，列表中已无快译');
       }
     }, release?.extensionPath);
   } finally {

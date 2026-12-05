@@ -22,7 +22,7 @@ test('Chrome 加载构建产物，从工具栏弹窗打开设置', { timeout: 30
   try {
     const extension = await chrome.installExtension(output);
     assert.equal(extension.id, developmentId);
-    assert.equal(extension.name, '划阅');
+    assert.equal(extension.name, '快译');
     const page = await chrome.newPage();
     await extension.triggerAction(page);
 
@@ -31,13 +31,13 @@ test('Chrome 加载构建产物，从工具栏弹窗打开设置', { timeout: 30
       (target) => target.url() === origin + manifest.action.default_popup, { timeout: 5_000 },
     );
     const popup = await popupTarget.asPage();
-    assert.equal(await popup.title(), '划阅');
+    assert.equal(await popup.title(), '快译');
     await popup.click('#open-settings');
 
     const optionsTarget = await chrome.waitForTarget(
       (target) => target.url() === origin + manifest.options_ui.page, { timeout: 5_000 },
     );
-    assert.equal(await (await optionsTarget.asPage()).title(), '划阅设置');
+    assert.equal(await (await optionsTarget.asPage()).title(), '快译设置');
   } finally {
     await chrome.close();
   }

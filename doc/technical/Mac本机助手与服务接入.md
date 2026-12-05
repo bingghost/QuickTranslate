@@ -7,7 +7,7 @@
 ```mermaid
 sequenceDiagram
     participant U as 用户
-    participant E as 划阅扩展
+    participant E as 快译扩展
     participant H as Mac 本机助手
     participant K as macOS 钥匙串
     participant P as 官方 API

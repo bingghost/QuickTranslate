@@ -96,14 +96,14 @@ test('隔离 Chrome 连接已注册 Mac 助手并识别注销后的断连', { ti
       }
       assert.ok(settingsProcess, 'The settings process was not started.');
       let opened = '';
-      for (let attempt = 0; attempt < 12 && !opened.includes('划阅本机助手'); attempt += 1) {
+      for (let attempt = 0; attempt < 12 && !opened.includes('快译本机助手'); attempt += 1) {
         const probe = spawnSync('osascript', ['-e',
           `tell application "System Events" to get name of every window of (first application process whose unix id is ${settingsProcess})`,
         ], { encoding: 'utf8', timeout: 4_000 });
         opened = probe.stdout ?? '';
-        if (!opened.includes('划阅本机助手')) await setTimeout(150);
+        if (!opened.includes('快译本机助手')) await setTimeout(150);
       }
-      assert.match(opened, /划阅本机助手/);
+      assert.match(opened, /快译本机助手/);
       async function credentialStatus(provider = 'deepl') {
         return options.evaluate((provider) => chrome.runtime.sendMessage({
           type: 'native:request', operation: 'credentialStatus', provider,
@@ -116,7 +116,7 @@ test('隔离 Chrome 连接已注册 Mac 助手并识别注销后的断连', { ti
           set wanted to "${value ? '保存密钥' : '删除密钥'}"
           tell application "System Events"
             tell (first application process whose unix id is ${settingsProcess})
-              set panel to first window whose name is "划阅本机助手"
+              set panel to first window whose name is "快译本机助手"
               set elements to entire contents of panel
               if secret is not "" then
                 repeat with itemRef in elements

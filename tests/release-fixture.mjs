@@ -22,7 +22,7 @@ export async function prepareRelease(sandbox, profile) {
     execFileSync('/usr/bin/ditto', ['-x', '-k', zip, destination]);
   }
   const [bundle] = await readdir(installer);
-  const app = join(apps, '划阅本机助手.app');
+  const app = join(apps, '快译本机助手.app');
   const executable = join(app, 'Contents/MacOS/HuaYueHelper');
   const manifest = join(profile, 'NativeMessagingHosts/com.huayue.translate.json');
 
@@ -62,7 +62,7 @@ export async function prepareRelease(sandbox, profile) {
         }
         if (!windowTitle) await setTimeout(150);
       }
-      assert.equal(windowTitle, '划阅本机助手');
+      assert.equal(windowTitle, '快译本机助手');
     } finally {
       if (pid) {
         try { process.kill(pid, 'SIGTERM'); } catch { /* Window already closed. */ }

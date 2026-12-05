@@ -21,7 +21,7 @@ enum SettingsWindow {
             backing: .buffered,
             defer: false
         )
-        window.title = "划阅本机助手"
+        window.title = "快译本机助手"
         window.center()
         let editor = CredentialEditor()
         window.contentView = editor.view

@@ -67,7 +67,7 @@ struct CredentialStore {
         if updated == errSecItemNotFound {
             var entry = attributesFor(provider)
             entry[kSecValueData as String] = secret
-            entry[kSecAttrLabel as String] = "划阅 · \(provider.label)"
+            entry[kSecAttrLabel as String] = "快译 · \(provider.label)"
             if let keychain { entry[kSecUseKeychain as String] = keychain }
             let added = SecItemAdd(entry as CFDictionary, nil)
             if added == errSecDuplicateItem {

@@ -16,7 +16,8 @@ const command = positionals[0];
 const chromeDir = resolve(values['chrome-dir'] ?? join(homedir(), 'Library/Application Support/Google/Chrome'));
 const directory = join(chromeDir, 'NativeMessagingHosts');
 const manifest = join(directory, hostName + '.json');
-const helper = resolve(values.helper ?? join(homedir(), 'Applications/划阅本机助手.app/Contents/MacOS/HuaYueHelper'));
+const currentHelper = join(homedir(), 'Applications/快译本机助手.app/Contents/MacOS/HuaYueHelper');
+const legacyHelper = join(homedir(), 'Applications/划阅本机助手.app/Contents/MacOS/HuaYueHelper');
 
 async function existingManifest() {
   try {
@@ -29,6 +30,7 @@ async function existingManifest() {
 
 try {
   const saved = await existingManifest();
+  const helper = resolve(values.helper ?? (saved?.path === legacyHelper ? legacyHelper : currentHelper));
   if (saved && (saved.name !== hostName || saved.path !== helper
     || JSON.stringify(saved.allowed_origins) !== JSON.stringify([origin]))) {
     throw new Error('已有不同的本机助手注册，请先确认其路径。');
@@ -39,7 +41,7 @@ try {
     const staging = join(directory, hostName + '.' + randomUUID() + '.tmp');
     await writeFile(staging, JSON.stringify({
       name: hostName,
-      description: '划阅本机助手',
+      description: '快译本机助手',
       path: helper,
       type: 'stdio',
       allowed_origins: [origin],

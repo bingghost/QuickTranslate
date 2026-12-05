@@ -16,7 +16,7 @@ function output(file, args) {
   return execFileSync(file, args, { cwd: root, encoding: 'utf8' }).trim();
 }
 
-const appName = '划阅本机助手.app';
+const appName = '快译本机助手.app';
 const bundleId = 'com.huayue.translate.helper';
 const target = join(root, 'release', version);
 await mkdir(target, { recursive: true });
@@ -45,8 +45,8 @@ try {
 <dict>
   <key>CFBundleIdentifier</key><string>${bundleId}</string>
   <key>CFBundleExecutable</key><string>HuaYueHelper</string>
-  <key>CFBundleName</key><string>划阅本机助手</string>
-  <key>CFBundleDisplayName</key><string>划阅本机助手</string>
+  <key>CFBundleName</key><string>快译本机助手</string>
+  <key>CFBundleDisplayName</key><string>快译本机助手</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
   <key>CFBundleVersion</key><string>${version}</string>

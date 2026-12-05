@@ -43,7 +43,7 @@ test('官方验收命令以模拟本机助手走通预检和三个翻译入口',
     `);
     await writeFile(manifest, JSON.stringify({
       name: 'com.huayue.translate',
-      description: '划阅模拟助手',
+      description: '快译模拟助手',
       type: 'stdio',
       path: program,
       allowed_origins: ['chrome-extension://mbdmafljahihjiniobcpdccfjkodikjm/'],

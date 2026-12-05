@@ -1,6 +1,6 @@
-# 划阅项目约定
+# 快译项目约定
 
-开发前先读 [文档索引](doc/README.md) 和 [任务队列](doc/plan/开发计划.md)。项目名为「划阅」。默认翻译走 Chrome 本机引擎，用户的官方 API 密钥由 Mac 助手在 macOS 钥匙串管理。
+开发前先读 [文档索引](doc/README.md) 和 [任务队列](doc/plan/开发计划.md)。项目名为「快译」。默认翻译走 Chrome 本机引擎，用户的官方 API 密钥由 Mac 助手在 macOS 钥匙串管理。
 
 ## 目录
 
@@ -39,6 +39,8 @@
 | `git status --short --branch` | 查看本地分支和文件变动。项目初始分支为 `main` |
 
 Chrome 冒烟检查使用 Puppeteer 在临时配置中安装产物并检查实际工具栏操作，断开后清理临时浏览器配置。默认开发和本机构建使用扩展 ID `mbdmafljahihjiniobcpdccfjkodikjm`，由配置中的公钥保持稳定。开发版和本机构建版属于同一扩展 ID，在同一 Chrome 配置中切换时重新加载对应目录即可。商店发布时另外核对分发 ID。
+
+本地调试看[源码调试步骤](doc/product/首版安装与使用.md#从源码调试)。改完源码等待 WXT 构建，必要时在扩展管理页重载，从页面调试内容脚本前再刷新被测网页。
 
 开发时可用 `node scripts/native-host.mjs install --helper "$(swift build --package-path mac-helper --show-bin-path)/HuaYueHelper"` 注册已经构建好的 Mac 助手。用同样的参数将 `install` 改为 `uninstall` 可以注销。测试可用 `--chrome-dir` 指定隔离的 Chrome 数据目录。
 

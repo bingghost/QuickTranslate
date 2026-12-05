@@ -136,8 +136,8 @@ function showCard(text: string) {
       button{font:inherit;padding:3px 8px;background:#edf5e9;border:1px solid #b4c5ad;border-radius:5px;color:inherit;cursor:pointer}
       [hidden]{display:none}
     </style>
-    <section role="dialog" aria-label="划阅翻译">
-      <header><strong>划阅</strong><button type="button" id="close" aria-label="关闭">×</button></header>
+    <section role="dialog" aria-label="快译翻译">
+      <header><strong>快译</strong><button type="button" id="close" aria-label="关闭">×</button></header>
       <p id="result" role="status"></p>
       <footer>
         <button type="button" id="retry" hidden>重试</button>
@@ -253,7 +253,7 @@ function showCard(text: string) {
   retry.addEventListener('click', () => { void attempt(); });
   settings.addEventListener('click', async () => {
     const opened = await browser.runtime.sendMessage({ type: 'selection:settings', transfer }).catch(() => false);
-    if (!opened) result.textContent = '打开设置失败，请从工具栏打开划阅。';
+    if (!opened) result.textContent = '打开设置失败，请从工具栏打开快译。';
   });
   copy.addEventListener('click', async () => {
     try {
