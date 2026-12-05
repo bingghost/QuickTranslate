@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { detectSource, localAvailability, LocalTranslationError, translateLocally, type LanguagePair } from '../../translation/local';
 import { isSelectionTransfer, transferPrefix } from '../../translation/selection-transfer';
+import { getDefaults, httpOrigin, isSiteMode, languageNames, preferenceKey, readPreferences, selectors } from '../../translation/settings';
 
 const form = document.querySelector<HTMLFormElement>('#local-translation')!;
 const fields = form.querySelector('fieldset')!;
@@ -12,15 +13,32 @@ const status = form.querySelector<HTMLParagraphElement>('#local-status')!;
 const progress = form.querySelector<HTMLProgressElement>('#local-progress')!;
 const result = form.querySelector<HTMLParagraphElement>('#local-result')!;
 
-const languages = {
-  zh: '简体中文', 'zh-Hant': '繁體中文', en: '英语', ja: '日语', ko: '韩语',
-  fr: '法语', de: '德语', es: '西班牙语', it: '意大利语', pt: '葡萄牙语',
-  ru: '俄语', ar: '阿拉伯语', hi: '印地语', th: '泰语', vi: '越南语',
-};
-for (const [code, label] of Object.entries(languages)) {
+for (const [code, label] of Object.entries(languageNames)) {
   source.add(new Option(label, code));
   target.add(new Option(label, code));
 }
+
+const preferences = document.querySelector<HTMLFormElement>('#preferences')!;
+const defaultEngine = document.querySelector<HTMLSelectElement>('#default-engine')!;
+const defaultLanguage = document.querySelector<HTMLSelectElement>('#default-target-language')!;
+const settingsStatus = document.querySelector<HTMLParagraphElement>('#preferences-status')!;
+const preferenceFields = preferences.querySelector('fieldset')!;
+selectors(defaultEngine, defaultLanguage);
+void getDefaults().then((saved) => {
+  defaultEngine.value = saved.engine;
+  defaultLanguage.value = saved.targetLanguage;
+}).catch(() => { settingsStatus.textContent = '无法读取默认设置。'; })
+  .finally(() => { preferenceFields.disabled = false; });
+preferences.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    const saved = readPreferences({ engine: defaultEngine.value, targetLanguage: defaultLanguage.value });
+    await browser.storage.local.set({ [preferenceKey]: saved });
+    settingsStatus.textContent = '默认设置已保存。';
+  } catch {
+    settingsStatus.textContent = '保存失败，请重试。';
+  }
+});
 
 let pair: LanguagePair | undefined;
 let revision = 0;
@@ -94,6 +112,7 @@ form.addEventListener('submit', async (event) => {
 
 async function initialize() {
   const token = location.hash.slice(1);
+  if (token.startsWith('site=')) renderSiteAuthorization(token);
   if (/^[a-f0-9-]{36}$/.test(token)) {
     history.replaceState(null, '', location.pathname);
     const key = transferPrefix + token;
@@ -117,6 +136,36 @@ async function initialize() {
       }
     }
   }
+}
+
+function renderSiteAuthorization(hash: string) {
+  const params = new URLSearchParams(hash);
+  const origin = httpOrigin(params.get('site') ?? undefined);
+  const mode = params.get('mode');
+  const tabId = Number(params.get('tab'));
+  if (!origin || !isSiteMode(mode) || mode === 'manual' || !Number.isInteger(tabId) || tabId < 1) return;
+  document.querySelector<HTMLElement>('#site-authorization')!.hidden = false;
+  document.querySelector('#authorize-origin')!.textContent = origin;
+  const button = document.querySelector<HTMLButtonElement>('#authorize-site')!;
+  const feedback = document.querySelector('#authorize-status')!;
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      const granted = await browser.permissions.request({ origins: [origin + '/*'] });
+      if (!granted) {
+        feedback.textContent = '需要本站权限才能开启。';
+        return;
+      }
+      const saved = await browser.runtime.sendMessage({ type: 'selection:set-site-mode', tabId, origin, mode });
+      if (!saved) throw new Error('The site setting could not be saved.');
+      feedback.textContent = '本站划词设置已保存。可以返回原网页。';
+      history.replaceState(null, '', location.pathname);
+    } catch {
+      feedback.textContent = '保存失败，请返回网页后重新开启。';
+    } finally {
+      button.disabled = !location.hash;
+    }
+  });
 }
 
 void initialize().catch(() => {}).finally(refreshAvailability);

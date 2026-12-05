@@ -23,6 +23,8 @@
 | `npm run dev` | 监听源码并生成开发版。在 `chrome://extensions` 开启开发者模式，点「加载已解压的扩展程序」，选 `extension/.output/chrome-mv3-dev/`。结束监听按 Ctrl+C |
 | `npm run check` | 一键跑完当前所有检查，包括 TypeScript 类型检查、MV3 生产构建、Swift 编译、隔离 Chrome 实装及两种语言的跨文件导航测试 |
 | `npm run check:local` | 用新 Chrome 配置真实下载英中语言包，实测整页翻译和显示模式，再阻断网络并重启，实测后台翻译新句。首次下载需要联网 |
+| `npm run check:site` | 用临时扩展副本及预授予的本地站点权限，复验站点隔离、重启保存和注销自动注入 |
+| `npm run check:site:prompt` | 用原始扩展和可见临时 Chrome 配置复验原生可选权限。如 Chrome 弹出权限窗口，选择允许测试站点 |
 | `npm run build` | 生成可加载目录 `extension/.output/chrome-mv3/` |
 | `npm run zip` | 构建并生成带版本号的扩展 ZIP，位于 `extension/.output/` |
 | `npm run build:swift` | 构建 Mac 助手工程。直接试跑当前骨架用 `swift run --package-path mac-helper` |

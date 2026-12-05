@@ -16,7 +16,7 @@
 
 ## Chrome 权限和模型启动
 
-- 手动入口用 `activeTab`、`scripting`、`contextMenus`，在用户操作后读取当前页。常驻划词使用 `optional_host_permissions`，仅在用户为一个站点开启时申请对应的 Chrome 主机匹配规则。页面脚本再核对站点设置的实际 origin。权限撤回或设置关闭后，注销相应注册并通知已打开页面停止自动翻译。
+- 手动入口用 `activeTab`、`scripting`、`contextMenus`，在用户操作后读取当前页。常驻划词使用 `optional_host_permissions`，仅在用户为一个站点开启时申请对应的 Chrome 主机匹配规则。授权按钮放在可见的设置标签页，避免工具栏弹窗失焦时中止浏览器提示。页面脚本再核对站点设置的实际 origin。权限撤回或设置关闭后，注销相应注册并通知已打开页面停止自动翻译。
 - `storage` 只保存非秘密设置。 `nativeMessaging` 供 Mac 助手连接使用。MyMemory 在用户启用后申请其固定 HTTPS 主机权限，并由后台脚本请求。官方 API 的网络连接由 Mac 助手发起。
 - Chrome 桌面端通过 `Translator.availability()` 识别支持情况。需要下载时，从扩展设置的「下载语言包并试译」点击直接调用 `create()`，并监听进度。Chrome 158 真实验证设置页和扩展 Service worker 都提供 Translator。设置页负责首次下载和试译，语言包就绪后的任务由复用同一扩展 origin 的 Service worker 执行。运行时继续探测能力，遇到不提供后台接口的浏览器时提示使用扩展设置页试译。
 - 目标语言统一使用 BCP 47。原文语言可自动识别并可手选覆盖，短选区结合同页语言提示，置信度不足时提示手选。Chrome 的简体语言代码用 `zh`，繁体用 `zh-Hant`，各服务的语言代码由自身规则转换。相同源目标语种直接保留原文。

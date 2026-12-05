@@ -2,6 +2,8 @@ import { browser } from 'wxt/browser';
 import { translateLocally, LocalTranslationError, type LanguagePair } from '../translation/local';
 import { isSelectionTransfer, transferPrefix, type SelectionTransfer } from '../translation/selection-transfer';
 import { originalState, type PageCommand } from '../translation/page-state';
+import { getPreferences, httpOrigin, isSiteMode, sitePrefix, type SiteMode } from '../translation/settings';
+import { getSiteMode, syncSites } from '../translation/site-access';
 
 const selectionMenu = 'translate-selection';
 const pageMenu = 'translate-page';
@@ -15,7 +17,11 @@ export default defineBackground(() => {
     browser.contextMenus.create({
       id: pageMenu, title: '翻译此页', contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'],
     });
+    void syncSites().catch(() => {});
   });
+  browser.runtime.onStartup.addListener(() => { void syncSites().catch(() => {}); });
+  browser.permissions.onRemoved.addListener(() => { void syncSites().catch(() => {}); });
+  browser.tabs.onRemoved.addListener((tabId) => { void browser.storage.session.remove(`tab-preference:${tabId}`); });
 
   browser.contextMenus.onClicked.addListener((info, tab) => {
     if (!tab?.id) return;
@@ -34,6 +40,19 @@ export default defineBackground(() => {
 
   browser.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== browser.runtime.id) return;
+    if (message?.type === 'translation:preferences') {
+      void getPreferences(sender.tab?.id).then(respond, () => respond(undefined));
+      return true;
+    }
+    if (message?.type === 'selection:site-mode') {
+      void getSiteMode(sender.url).then(respond, () => respond('manual'));
+      return true;
+    }
+    if (message?.type === 'selection:set-site-mode' && sender.url?.startsWith(browser.runtime.getURL('/'))
+      && Number.isInteger(message.tabId) && isSiteMode(message.mode) && httpOrigin(message.origin) === message.origin) {
+      void updateSiteMode(message.tabId, message.mode, message.origin).then(() => respond(true), () => respond(false));
+      return true;
+    }
     if (message?.type === 'page:control' && sender.url?.startsWith(browser.runtime.getURL('/'))
       && Number.isInteger(message.tabId) && isPageCommand(message.command)) {
       void pageCommand(message.tabId, message.command).then(respond);
@@ -73,6 +92,25 @@ export default defineBackground(() => {
     return true;
   });
 });
+
+async function updateSiteMode(tabId: number, mode: SiteMode, expectedOrigin: string) {
+  const origin = httpOrigin((await browser.tabs.get(tabId)).url);
+  if (!origin || origin !== expectedOrigin) throw new Error('The tab left the selected site.');
+  const key = sitePrefix + origin;
+  const pattern = { origins: [origin + '/*'] };
+  if (mode === 'manual') {
+    await browser.storage.local.remove(key);
+    await syncSites();
+    // A browser policy or a pre-existing broader grant can keep the origin
+    // available. The site setting still disables and unregisters auto-selection.
+    await browser.permissions.remove(pattern).catch(() => false);
+    return;
+  }
+  if (!await browser.permissions.contains(pattern)) throw new Error('Site permission was not granted.');
+  await browser.storage.local.set({ [key]: mode });
+  await syncSites();
+  await browser.scripting.executeScript({ target: { tabId }, files: ['/selection.js'] });
+}
 
 async function showSelection(tabId: number, url: string, frameId: number, text: string) {
   if (frameId !== 0 || !/^https?:\/\//.test(url)) {

@@ -16,7 +16,9 @@
     "build:swift": "swift build --package-path mac-helper",
     "check": "npm run typecheck && npm run build && npm run build:swift && npm test",
     "check:local": "npm run build && node --test tests/local-translation.live.mjs",
-    "test": "node --test tests/*.test.mjs",
+    "check:site": "npm run build && node --test tests/site-access.live.mjs",
+    "check:site:prompt": "npm run build && HUAYUE_SITE_PROMPT=1 node --test tests/site-access.live.mjs",
+    "test": "node --test tests/*.test.mjs tests/site-access.live.mjs",
     "nav": "node scripts/code-nav.mjs"
   },
   "devDependencies": {

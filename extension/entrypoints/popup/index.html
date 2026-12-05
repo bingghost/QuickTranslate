@@ -2,21 +2,34 @@
 <html lang="zh-Hans">
   <head>
     <meta charset="utf-8">
+    <link rel="stylesheet" href="./style.css">
     <title>划阅</title>
   </head>
   <body>
     <h1>划阅</h1>
-    <button id="translate-page" type="button">翻译此页</button>
+    <label>翻译服务<select id="tab-engine" disabled></select></label>
+    <label>目标语言<select id="tab-target-language" disabled></select></label>
+    <label>本站划词
+      <select id="site-mode" disabled>
+        <option value="manual">手动右键</option>
+        <option value="button">显示译按钮</option>
+        <option value="automatic">选中即译</option>
+      </select>
+    </label>
+    <p id="popup-settings-status" role="status"></p>
+    <div class="actions">
+      <button id="translate-page" type="button">翻译此页</button>
+      <button id="restore-page" type="button" disabled>恢复原文</button>
+      <button id="pause-page" type="button" hidden>暂停</button>
+      <button id="resume-page" type="button" hidden>继续</button>
+      <button id="retry-page" type="button" hidden>重试失败段</button>
+    </div>
     <label>页面显示
       <select id="page-mode" disabled>
         <option value="bilingual">双语对照</option>
         <option value="translation">仅译文</option>
       </select>
     </label>
-    <button id="restore-page" type="button" disabled>恢复原文</button>
-    <button id="pause-page" type="button" hidden>暂停</button>
-    <button id="resume-page" type="button" hidden>继续</button>
-    <button id="retry-page" type="button" hidden>重试失败段</button>
     <p id="page-status" role="status"></p>
     <button id="open-settings" type="button">设置</button>
     <script type="module" src="./main.ts"></script>

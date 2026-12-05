@@ -1,0 +1,46 @@
+:root {
+  color-scheme: light dark;
+  font: 13px/1.5 system-ui, sans-serif;
+}
+
+body {
+  box-sizing: border-box;
+  width: 316px;
+  margin: 0;
+  padding: 14px;
+}
+
+h1 {
+  margin: 0 0 12px;
+  font-size: 18px;
+}
+
+label {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+select, button {
+  min-height: 30px;
+  padding: 3px 8px;
+  font: inherit;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 8px;
+}
+
+p {
+  margin: 5px 0 8px;
+  overflow-wrap: anywhere;
+}
+
+p:empty {
+  display: none;
+}

@@ -7,6 +7,25 @@
   </head>
   <body>
     <h1>划阅设置</h1>
+    <section id="site-authorization" hidden>
+      <h2>本站划词权限</h2>
+      <p id="authorize-origin"></p>
+      <button type="button" id="authorize-site">允许在此站划词</button>
+      <p id="authorize-status" role="status"></p>
+    </section>
+    <form id="preferences">
+      <h2>默认翻译</h2>
+      <fieldset disabled>
+        <label>翻译服务 <select id="default-engine"></select></label>
+        <label>目标语言 <select id="default-target-language"></select></label>
+        <button type="submit">保存默认设置</button>
+      </fieldset>
+      <p id="preferences-status" role="status"></p>
+    </form>
+    <section id="provider-settings">
+      <h2>云服务配置</h2>
+      <p>DeepL、OpenAI 和 Claude 的密钥由 Mac 本机助手配置。MyMemory 启用后可用于短句翻译。</p>
+    </section>
     <p id="selection-notice" hidden></p>
     <form id="local-translation">
       <h2>Chrome 本机翻译</h2>

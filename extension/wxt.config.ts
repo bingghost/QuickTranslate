@@ -17,6 +17,7 @@ export default defineConfig({
     version,
     description: '划词与网页翻译',
     permissions: ['activeTab', 'contextMenus', 'scripting', 'storage'],
+    optional_host_permissions: ['http://*/*', 'https://*/*'],
     key: developmentKey,
   },
 });

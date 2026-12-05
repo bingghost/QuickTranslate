@@ -2,9 +2,9 @@ import { browser } from 'wxt/browser';
 import { chromeLanguage, detectSource } from '../translation/local';
 import { displayBlock, findBlocks, restoreBlock, type PageBlock } from '../translation/page-content';
 import { originalState, type PageCommand, type PageMode, type PageState } from '../translation/page-state';
+import { defaultPreferences, engineNotice } from '../translation/settings';
 
 const runtime = globalThis as typeof globalThis & { huayuePageInstalled?: boolean };
-const targetLanguage = 'zh';
 const batchSize = 8;
 const parallelBatches = 2;
 const preloadPixels = 320;
@@ -70,6 +70,7 @@ class PageJob {
   private mutations = new MutationObserver(() => this.deferScan());
   private scheduledScan?: number;
   private sourceLanguage?: string;
+  private targetLanguage = defaultPreferences.targetLanguage;
   private disposed = false;
   private paused = false;
   private error?: string;
@@ -89,6 +90,15 @@ class PageJob {
     window.addEventListener('scroll', this.onScroll, { passive: true, capture: true });
     this.scan();
     try {
+      const preferences = await browser.runtime.sendMessage({ type: 'translation:preferences' }) ?? defaultPreferences;
+      if (!this.current()) return;
+      this.targetLanguage = preferences.targetLanguage;
+      const notice = engineNotice(preferences.engine, true);
+      if (notice) {
+        this.state = { ...this.state, phase: 'failed', error: notice };
+        this.onState(this.state);
+        return;
+      }
       const sample = [...this.blocks.values()].map(({ text }) => text).join(' ').slice(0, 2_000);
       const language = await detectSource(sample) ?? chromeLanguage(document.documentElement.lang);
       if (!this.current()) return;
@@ -110,7 +120,7 @@ class PageJob {
   setMode(mode: PageMode) {
     if (!['bilingual', 'translation'].includes(mode) || mode === this.state.mode) return;
     this.state = { ...this.state, mode };
-    for (const block of this.blocks.values()) displayBlock(block, mode, targetLanguage);
+    for (const block of this.blocks.values()) displayBlock(block, mode, this.targetLanguage);
     this.onState(this.state);
   }
 
@@ -207,7 +217,7 @@ class PageJob {
     this.inFlight.set(requestId, texts);
     try {
       const response = await browser.runtime.sendMessage({
-        type: 'local:translate', requestId, pair: { sourceLanguage, targetLanguage }, texts,
+        type: 'local:translate', requestId, pair: { sourceLanguage, targetLanguage: this.targetLanguage }, texts,
       });
       if (!this.current()) return;
       if (!response?.ok || !Array.isArray(response.translations) || response.translations.length !== texts.length) {
@@ -239,11 +249,11 @@ class PageJob {
     for (const block of this.blocks.values()) {
       if (block.parts.every((part) => this.cache.has(part))) {
         completed += 1;
-        const translation = block.parts.map((part) => this.cache.get(part)).join('');
+        const translation = block.parts.map((part) => this.cache.get(part)).join(/^zh|^ja/.test(this.targetLanguage) ? '' : ' ');
         const applied = block.applied !== undefined && block.singleText?.data === block.applied;
         if (translation !== block.translation || (translation !== block.text && !applied && !block.line?.isConnected)) {
           block.translation = translation;
-          displayBlock(block, this.state.mode, targetLanguage);
+          displayBlock(block, this.state.mode, this.targetLanguage);
         }
       }
       if (block.parts.some((part) => this.failures.has(part))) failed = true;

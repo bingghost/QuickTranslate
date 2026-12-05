@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { chromeLanguage, detectSource } from '../translation/local';
 import type { SelectionTransfer } from '../translation/selection-transfer';
+import { defaultPreferences, engineNames, engineNotice, sitePrefix, type SiteMode } from '../translation/settings';
 
 const runtime = globalThis as typeof globalThis & { huayueSelectionInstalled?: boolean };
 
@@ -8,10 +9,79 @@ export default defineUnlistedScript(() => {
   if (runtime.huayueSelectionInstalled) return;
   runtime.huayueSelectionInstalled = true;
   let closeCard: (() => void) | undefined;
+  let siteMode: SiteMode = 'manual';
+  let button: HTMLElement | undefined;
+  let lastSelection = '';
+  let generation = 0;
+
+  function clearButton() {
+    button?.remove();
+    button = undefined;
+  }
+
+  async function refreshMode() {
+    const current = ++generation;
+    const mode = await browser.runtime.sendMessage({ type: 'selection:site-mode' }).catch(() => 'manual');
+    if (current !== generation) return;
+    siteMode = mode;
+    lastSelection = '';
+    clearButton();
+  }
+
+  function openCard(text: string) {
+    clearButton();
+    closeCard?.();
+    closeCard = showCard(text);
+  }
+
+  function selectionChanged(event: Event) {
+    if (siteMode === 'manual' || (event.target instanceof Element
+      && event.target.closest('#huayue-selection,#huayue-selection-button,input,textarea,[contenteditable=true]'))) return;
+    const selection = window.getSelection();
+    const chosen = selection?.toString().trim().slice(0, 4_000) ?? '';
+    if (!chosen) {
+      lastSelection = '';
+      clearButton();
+      return;
+    }
+    if (lastSelection === chosen) return;
+    lastSelection = chosen;
+    if (siteMode === 'automatic') {
+      openCard(chosen);
+      return;
+    }
+    clearButton();
+    const bounds = selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : undefined;
+    if (!bounds) return;
+    const host = document.createElement('div');
+    host.id = 'huayue-selection-button';
+    host.style.cssText = `position:fixed;z-index:2147483646;left:${Math.max(6, Math.min(bounds.right, innerWidth - 48))}px;top:${Math.max(6, Math.min(bounds.bottom + 6, innerHeight - 35))}px`;
+    const shadow = host.attachShadow({ mode: 'open' });
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.textContent = '译';
+    trigger.setAttribute('aria-label', '翻译选中文字');
+    trigger.style.cssText = 'padding:4px 8px;color:#17211b;background:#edf5e9;border:1px solid #b4c5ad;border-radius:5px;cursor:pointer';
+    trigger.addEventListener('mousedown', (event) => event.preventDefault());
+    trigger.addEventListener('click', () => openCard(chosen));
+    shadow.append(trigger);
+    document.documentElement.append(host);
+    button = host;
+  }
+
+  document.addEventListener('pointerup', (event) => {
+    if (event.button === 0) selectionChanged(event);
+  });
+  document.addEventListener('keyup', (event) => {
+    if (event.key === 'Shift' || (event.shiftKey && event.key.startsWith('Arrow'))) selectionChanged(event);
+  });
+  browser.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && (sitePrefix + location.origin) in changes) void refreshMode();
+  });
+  void refreshMode();
   browser.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== browser.runtime.id || message?.type !== 'selection:show' || typeof message.text !== 'string') return;
-    closeCard?.();
-    closeCard = showCard(message.text);
+    openCard(message.text);
     reply(true);
   });
 });
@@ -37,7 +107,7 @@ function showCard(text: string) {
       [hidden]{display:none}
     </style>
     <section role="dialog" aria-label="划阅翻译">
-      <header><strong>划阅 · 本机翻译</strong><button type="button" id="close" aria-label="关闭">×</button></header>
+      <header><strong>划阅</strong><button type="button" id="close" aria-label="关闭">×</button></header>
       <p id="result" role="status"></p>
       <footer>
         <button type="button" id="retry" hidden>重试</button>
@@ -80,10 +150,19 @@ function showCard(text: string) {
     result.textContent = '正在翻译…';
     position();
     try {
+      const preferences = await browser.runtime.sendMessage({ type: 'translation:preferences' }) ?? defaultPreferences;
+      if (revision !== current) return;
+      root.querySelector('strong')!.textContent = engineNames[preferences.engine as keyof typeof engineNames];
+      const notice = engineNotice(preferences.engine, false);
+      if (notice) {
+        result.textContent = notice;
+        settings.hidden = false;
+        return;
+      }
       const sourceLanguage = await detectSource(text) ?? await detectSource(context)
         ?? (document.documentElement.lang ? chromeLanguage(document.documentElement.lang) : undefined);
       if (revision !== current) return;
-      const targetLanguage = 'zh';
+      const targetLanguage = preferences.targetLanguage;
       transfer = { text, sourceLanguage, targetLanguage };
       if (!sourceLanguage) {
         transfer.reason = 'language';
