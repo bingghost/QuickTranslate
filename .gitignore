@@ -1,0 +1,11 @@
+/opensource/
+/node_modules/
+/.build/
+/extension/.wxt/
+/extension/.output/
+/extension/.wxt-web-ext/
+/mac-helper/.build/
+/mac-helper/.swiftpm/xcode/package.xcworkspace/xcuserdata/
+.DS_Store
+.env
+.env.*

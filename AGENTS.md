@@ -1,0 +1,51 @@
+# 划阅项目约定
+
+开发前先读 [文档索引](doc/README.md) 和 [任务队列](doc/plan/开发计划.md)。项目名为「划阅」。默认翻译走 Chrome 本机引擎，用户的官方 API 密钥由 Mac 助手在 macOS 钥匙串管理。
+
+## 目录
+
+| 目录 | 用途 |
+| --- | --- |
+| `extension/` | Chrome Manifest V3 扩展，使用 WXT 和 TypeScript。入口在 `entrypoints/` |
+| `mac-helper/` | Swift Package Manager 工程，使用 Xcode 选中的 Swift 工具链 |
+| `tests/` | 本项目的自动检查。网页验收样例后续放 `tests/fixtures/` |
+| `scripts/` | 开发工具命令 |
+| `doc/` | 产品、技术、开发计划和验收证据 |
+| `opensource/` | 本机调研参考，Git 忽略，也应排除于扩展产物 |
+
+## 开发环境
+
+在项目根目录执行。Node 版本见 `.nvmrc`，使用 nvm 时可先运行 `nvm use`。npm 依赖按 `package-lock.json` 安装。Mac 端需要已选中的 Xcode 工具链，使用 `xcode-select -p`、`swift --version` 和 `xcrun --find sourcekit-lsp` 查看环境。浏览器测试默认使用本机 Google Chrome，可用 `CHROME_PATH` 指定另一份 Chrome 二进制。
+
+| 命令 | 用法 |
+| --- | --- |
+| `npm ci` | 按锁文件安装依赖并生成 WXT 类型 |
+| `npm run dev` | 监听源码并生成开发版。在 `chrome://extensions` 开启开发者模式，点「加载已解压的扩展程序」，选 `extension/.output/chrome-mv3-dev/`。结束监听按 Ctrl+C |
+| `npm run check` | 一键跑完当前所有检查，包括 TypeScript 类型检查、MV3 生产构建、Swift 编译、隔离 Chrome 实装及两种语言的跨文件导航测试 |
+| `npm run build` | 生成可加载目录 `extension/.output/chrome-mv3/` |
+| `npm run zip` | 构建并生成带版本号的扩展 ZIP，位于 `extension/.output/` |
+| `npm run build:swift` | 构建 Mac 助手工程。直接试跑当前骨架用 `swift run --package-path mac-helper` |
+| `npm test` | 仅运行测试，Chrome 用例读取已有的生产构建产物。平时优先用 `npm run check` |
+| `git status --short --branch` | 查看本地分支和文件变动。项目初始分支为 `main` |
+
+Chrome 冒烟检查使用 Puppeteer 在临时配置中安装产物并检查实际工具栏操作，断开后清理临时浏览器配置。默认开发和本机构建使用扩展 ID `mbdmafljahihjiniobcpdccfjkodikjm`，由配置中的公钥保持稳定。开发版和本机构建版属于同一扩展 ID，在同一 Chrome 配置中切换时重新加载对应目录即可。商店发布时另外核对分发 ID。
+
+## 查定义和引用
+
+终端命令 `npm run nav -- <def|refs> <文件> <行> <列>`。输入相对项目根目录的路径和从 1 开始的行、列，列按 UTF-16 计算。输出是 `文件:行:列`，定位到符号后可继续查调用。TypeScript 使用项目的编译器语言服务实时解析，Swift 使用 Xcode 自带的 SourceKit-LSP，并等待项目索引准备好。
+
+```sh
+npm run nav -- def extension/wxt.config.ts 2 10
+npm run nav -- refs extension/product.ts 3 15
+npm run nav -- def mac-helper/Sources/HuaYueHelper/main.swift 1 18
+npm run nav -- refs mac-helper/Sources/HuaYueHelper/Bootstrap.swift 2 18
+```
+
+在 VS Code 中可用自带的 TypeScript 支持，Swift 可用官方 Swift 扩展。选择工作区的 TypeScript 版本后，用 F12 跳定义、Shift+F12 看引用。Swift 也可以用 Xcode 打开 `mac-helper/Package.swift`。命令行检查和 IDE 都以磁盘上的项目源码为基础。
+
+## 变更和验证
+
+- 以[开发计划](doc/plan/开发计划.md)跟进任务。完成一项后补真实检查、用例和结果。修改了扩展或助手时，完成前运行 `npm run check`。功能实测按对应任务记录。
+- 提交授权按本项目约定处理。收到「提交代码」指令时，先检查 `git remote -v` 和当前分支上游，有对应远程就提交并推送，再核对本地与远端 SHA。
+- 保护 API 密钥及网页原文。测试用自造文本和测试凭据。真实密钥只由 Mac 助手的原生界面配置并落钥匙串，仓库、输出和扩展存储不放密钥。增设授权或引擎时同步更新产品与技术文档。
+- 保留 `opensource/` 排除规则，依赖、构建产物和个人环境文件按 `.gitignore` 处理。每次审阅变更先确认工作树范围。

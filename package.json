@@ -1,0 +1,27 @@
+{
+  "name": "huayue",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "npm@11.20.0",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "postinstall": "wxt prepare extension",
+    "dev": "wxt extension",
+    "build": "wxt build extension",
+    "zip": "wxt zip extension",
+    "typecheck": "wxt prepare extension && tsc --noEmit --project extension/tsconfig.json",
+    "build:swift": "swift build --package-path mac-helper",
+    "check": "npm run typecheck && npm run build && npm run build:swift && npm test",
+    "test": "node --test tests/*.test.mjs",
+    "nav": "node scripts/code-nav.mjs"
+  },
+  "devDependencies": {
+    "puppeteer-core": "26.0.0",
+    "typescript": "6.0.3",
+    "vscode-jsonrpc": "10.0.2",
+    "wxt": "0.21.5"
+  }
+}

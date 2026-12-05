@@ -1,0 +1,54 @@
+# Chrome 扩展架构
+
+## 工程划分
+
+首版采用 Manifest V3，扩展用 TypeScript 和 WXT，Mac 助手用 Swift 与系统框架。G01 固定可复现构建所用版本，产物为 Chrome 可加载的扩展目录和 ZIP。目录约定为 `extension/`、`mac-helper/`、`tests/fixtures/`。扩展构建以 `extension/` 为输入，调研参考留在已忽略的 `opensource/`。
+
+[WXT 工程文档](https://wxt.dev/guide/introduction.html)
+
+| 模块 | 负责内容 |
+| --- | --- |
+| 弹窗与设置页 | 当前页控制、默认值、语言包准备、服务测试和启动 Mac 助手 |
+| 内容脚本 | 读选区、抽取页面文本、在原位显示或恢复、监测滚动和动态节点 |
+| Service worker | 注册右键入口，按浏览器标签页和文档标识路由，协调会话、站点授权及云服务通信 |
+| 本机引擎 | 探测 Chrome Translator、按语言对创建会话、分段调用及归还结果 |
+| 翻译调度 | 将翻译请求规范化、限制每批大小、校验结果，对进度、失败和取消提供同一套状态 |
+
+## Chrome 权限和模型启动
+
+- 手动入口用 `activeTab`、`scripting`、`contextMenus`，在用户操作后读取当前页。常驻划词使用 `optional_host_permissions`，仅在用户为一个站点开启时申请对应的 Chrome 主机匹配规则。页面脚本再核对站点设置的实际 origin。权限撤回或设置关闭后，注销相应注册并通知已打开页面停止自动翻译。
+- `storage` 只保存非秘密设置。 `nativeMessaging` 供 Mac 助手连接使用。MyMemory 在用户启用后申请其固定 HTTPS 主机权限，并由后台脚本请求。官方 API 的网络连接由 Mac 助手发起。
+- Chrome 桌面端通过 `Translator.availability()` 识别支持情况，通过 `create()` 准备语言包。需要用户手势时，在可见的扩展准备页用明确的「下载语言包」点击直接调用，并监听进度。已就绪时优先选择可持续执行的上下文，G02 用实际扩展核实 Service worker 和扩展文档的表现。普通 Web Worker 的公开说明与部分开源扩展的实现存在差异，结论以扩展运行证据为准。若后台上下文不可用，使用经验证的扩展文档上下文，若该文档不能隐藏运行，则在扩展页保留会话并在关闭时停掉任务。
+- 目标语言统一使用 BCP 47。原文语言可自动识别并可手选覆盖，短选区结合同页语言提示，置信度不足时提示手选。Chrome 的简体语言代码用 `zh`，繁体用 `zh-Hant`，各服务的语言代码由自身规则转换。相同源目标语种直接保留原文。
+
+[activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) · [跨域网络请求](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests) · [Chrome Translator](https://developer.chrome.com/docs/ai/translator-api) · [扩展后台生命周期](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle)
+
+## 页面提取与结果恢复
+
+```mermaid
+flowchart TD
+    A["用户启动翻译"] --> B["绑定标签页、文档和本次会话"]
+    B --> C["读取选区或扫描可读段落"]
+    C --> D["分配段落 ID 并按可见性排队"]
+    D --> E["按引擎预算分批翻译"]
+    E --> F["核对会话、段落 ID 和原文版本"]
+    F --> G["写入当前页面并更新进度"]
+    G --> H["滚动或新内容触发补译"]
+    H --> C
+    B --> I["停止、恢复原文或页面离开"]
+    I --> J["取消队列并丢弃过期结果"]
+```
+
+1. 抽取以正文和语义块为主，覆盖标题、段落、列表和引用。跳过脚本、样式、隐藏内容、表单输入、可编辑区、代码和扩展自己的节点。首版整页限定顶层普通网页，受限制页面按产品文档降级。
+2. 段落用会话内稳定 ID、原文指纹和节点引用定位。双语模式附加独立的纯文本译文节点。仅译文模式对安全可编辑的简单节点做可逆替换。含复杂行内链接、按钮或其他交互节点的块保留原控件，通过同块译文呈现，避免拼接供应商返回的 HTML。
+3. 用 `IntersectionObserver` 提升可见段落优先级，用去抖的 `MutationObserver` 发现新增和变化的原文，排除扩展写入引发的反馈。会话内按原文、引擎、模型和语言去重。长段按句子和引擎预算切分，结果按段落 ID 组装，校验缺失、重复和乱序。
+4. 以 `tabId + documentId + sessionId` 隔离任务，同时检查原节点是否仍挂载且原文版本匹配。关闭、刷新、恢复原文或重新选择引擎时使旧会话失效，终止在途工作并忽略迟到结果。恢复时只清理扩展生成的节点和仍由扩展掌控的改动，站点自己更新过的内容按新页面状态处理。
+5. 页面脚本保留会话状态和已有译文，后台重启时可通过重新握手恢复。对于执行结果未知的按量计费请求，标记需要重试，由用户决定。暂停停止投递新批次，取消使在途结果失效。「恢复原文」同时清理译文、观察器和待处理任务。
+
+## 调度和数据
+
+请求由引擎、源与目标语言、会话标识和带 ID 的文本段组成，调用者先校验用户授权和作用域。各引擎按字符、UTF-8 字节或模型输入预算限流。整页初始使用每标签页最多两个在途批次，G05 用真实页面测量再调整。短选区优先；重复内容仅在当前会话缓存。首版原文和译文不落浏览历史库，日志只记录原因、耗时和计数。
+
+统一错误涵盖 `UNSUPPORTED_PAGE`、`UNSUPPORTED_LANGUAGE`、`MODEL_NOT_READY`、`HELPER_UNAVAILABLE`、`AUTH_FAILED`、`QUOTA_EXCEEDED`、`RATE_LIMITED`、`TIMEOUT`、`INVALID_RESPONSE` 和 `CANCELLED`。可恢复的失败保留原文和已成功结果。页面及扩展界面用文本节点渲染结果，消息通道按来源、动作和参数白名单验证。
+
+[产品验收](../product/交互与验收.md) · [Mac 本机助手](Mac本机助手与服务接入.md) · [开发计划](../plan/开发计划.md)
