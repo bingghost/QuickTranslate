@@ -18,8 +18,8 @@ async function activateSelection(page) {
     const selection = window.getSelection();
     selection.removeAllRanges();
     selection.addRange(range);
-    element.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
   });
+  await page.keyboard.press('Shift');
 }
 
 async function toolbar(chrome, extension, page) {
@@ -120,6 +120,9 @@ test('同一 Chrome 配置重启后恢复默认设置与单站权限，撤权后
     assert.equal(revoked.mode, undefined);
     assert.deepEqual(revoked.registered, []);
     assert.deepEqual(revoked.origins, interactive ? [] : [primary + '/*']);
+    await restored.waitForSelector('#huayue-selection', { hidden: true });
+    await activateSelection(restored);
+    assert.equal(await restored.$('#huayue-selection'), null);
     await restored.reload();
     await activateSelection(restored);
     assert.equal(await restored.$('#huayue-selection'), null);

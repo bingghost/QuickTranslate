@@ -110,7 +110,7 @@ export default defineBackground(() => {
     if (key && controller) translations.set(key, controller);
     void Promise.resolve().then(async () => {
       if (engine === 'local') {
-        const translations = await translateLocally(pair, texts, { signal: controller?.signal, partial: Boolean(key) });
+        const translations = await translateLocally(pair, texts, { signal: controller?.signal, partial: message.wholePage === true });
         return { ok: true, translations };
       }
       if (liveOfficialProvider(engine)) {

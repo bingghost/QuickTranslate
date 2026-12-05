@@ -4,6 +4,7 @@ import { displayBlock, findBlocks, restoreBlock, type PageBlock } from '../trans
 import { originalState, samePageUrl, type PageCommand, type PageMode, type PageState } from '../translation/page-state';
 import { defaultPreferences, engineNotice, type Engine } from '../translation/settings';
 import { liveOfficialProvider, providerError } from '../translation/provider-settings';
+import { translationRequestId } from '../translation/request-id';
 
 const runtime = globalThis as typeof globalThis & { huayuePageInstalled?: boolean };
 const batchSize = 8;
@@ -76,6 +77,7 @@ class PageJob {
   private engine: Engine = defaultPreferences.engine;
   private disposed = false;
   private paused = false;
+  private startupError?: string;
   private error?: string;
   private requiresRetry = false;
 
@@ -85,11 +87,13 @@ class PageJob {
   ) {}
 
   async start() {
+    this.startupError = undefined;
     this.mutations.observe(document.documentElement, {
       childList: true, characterData: true, subtree: true,
       attributes: true, attributeFilter: ['class', 'style', 'hidden', 'inert', 'aria-hidden', 'contenteditable'],
     });
-    window.addEventListener('popstate', this.onPopstate);
+    window.addEventListener('popstate', this.checkRoute);
+    window.navigation?.addEventListener('currententrychange', this.checkRoute);
     window.addEventListener('scroll', this.onScroll, { passive: true, capture: true });
     this.scan();
     try {
@@ -99,24 +103,24 @@ class PageJob {
       this.engine = preferences.engine;
       const notice = liveOfficialProvider(this.engine) ? undefined : engineNotice(this.engine, true);
       if (notice) {
-        this.state = { ...this.state, phase: 'failed', error: notice };
-        this.onState(this.state);
+        this.startupError = notice;
+        this.report();
         return;
       }
       const sample = [...this.blocks.values()].map(({ text }) => text).join(' ').slice(0, 2_000);
       const language = await detectSource(sample) ?? chromeLanguage(document.documentElement.lang);
       if (!this.current()) return;
       if (!language) {
-        this.state = { ...this.state, phase: 'failed', error: '没有识别出网页语言，可先选择一段文字试译。' };
-        this.onState(this.state);
+        this.startupError = '没有识别出网页语言，可先选择一段文字试译。';
+        this.report();
         return;
       }
       this.sourceLanguage = language;
       this.pump();
     } catch {
       if (this.current()) {
-        this.state = { ...this.state, phase: 'failed', error: '无法识别网页语言。' };
-        this.onState(this.state);
+        this.startupError = '无法识别网页语言。';
+        this.report();
       }
     }
   }
@@ -151,7 +155,8 @@ class PageJob {
     window.clearTimeout(this.scheduledScan);
     this.mutations.disconnect();
     this.intersection.disconnect();
-    window.removeEventListener('popstate', this.onPopstate);
+    window.removeEventListener('popstate', this.checkRoute);
+    window.navigation?.removeEventListener('currententrychange', this.checkRoute);
     window.removeEventListener('scroll', this.onScroll, true);
     for (const requestId of this.inFlight.keys()) {
       void browser.runtime.sendMessage({ type: 'local:cancel', requestId }).catch(() => {});
@@ -161,7 +166,7 @@ class PageJob {
     this.blocks.clear();
   }
 
-  private onPopstate = () => { this.current(); };
+  private checkRoute = () => { this.current(); };
   private onScroll = () => this.deferScan();
 
   private current() {
@@ -217,7 +222,7 @@ class PageJob {
   }
 
   private async translateBatch(sourceLanguage: string, texts: string[]) {
-    const requestId = crypto.randomUUID();
+    const requestId = translationRequestId();
     this.inFlight.set(requestId, texts);
     try {
       const response = await browser.runtime.sendMessage({
@@ -268,12 +273,13 @@ class PageJob {
       if (block.parts.some((part) => this.failures.has(part))) failed = true;
     }
     const total = this.blocks.size;
+    const waitingForRetry = failed && !this.inFlight.size;
     this.state = {
       ...this.state,
-      phase: this.paused ? 'paused' : total === 0 ? 'failed' : completed === total ? 'done' : failed && !this.inFlight.size
-        ? 'failed' : 'running',
+      phase: this.paused ? 'paused' : this.startupError || total === 0 ? 'failed'
+        : completed === total ? 'done' : waitingForRetry ? 'failed' : 'running',
       completed, total,
-      error: total === 0 ? '没有找到可翻译的正文。' : failed ? this.error : undefined,
+      error: this.startupError ?? (total === 0 ? '没有找到可翻译的正文。' : failed ? this.error : undefined),
     };
     this.onState(this.state);
   }

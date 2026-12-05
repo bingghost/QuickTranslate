@@ -4,17 +4,19 @@ import type { SelectionTransfer } from '../translation/selection-transfer';
 import { defaultPreferences, engineNames, engineNotice, sitePrefix, type SiteMode } from '../translation/settings';
 import { liveOfficialProvider, providerError } from '../translation/provider-settings';
 import { samePageUrl } from '../translation/page-state';
+import { translationRequestId } from '../translation/request-id';
 
 const runtime = globalThis as typeof globalThis & { huayueSelectionInstalled?: boolean };
 
 export default defineUnlistedScript(() => {
   if (runtime.huayueSelectionInstalled) return;
   runtime.huayueSelectionInstalled = true;
-  let closeCard: (() => void) | undefined;
+  let card: { close: () => void; siteTriggered: boolean } | undefined;
   let siteMode: SiteMode = 'manual';
   let button: HTMLElement | undefined;
   let lastSelection = '';
   let generation = 0;
+  let pageUrl = location.href;
 
   function clearButton() {
     button?.remove();
@@ -25,20 +27,37 @@ export default defineUnlistedScript(() => {
     const current = ++generation;
     const mode = await browser.runtime.sendMessage({ type: 'selection:site-mode' }).catch(() => 'manual');
     if (current !== generation) return;
+    if (mode !== siteMode && card?.siteTriggered) {
+      card.close();
+      card = undefined;
+    }
     siteMode = mode;
     lastSelection = '';
     clearButton();
   }
 
-  function openCard(text: string) {
+  function openCard(text: string, siteTriggered = false) {
     clearButton();
-    closeCard?.();
-    closeCard = showCard(text);
+    card?.close();
+    card = { close: showCard(text), siteTriggered };
+  }
+
+  function resetSelection() {
+    lastSelection = '';
+    clearButton();
+    card?.close();
+    card = undefined;
+  }
+
+  function checkRoute() {
+    if (!samePageUrl(location.href, pageUrl)) resetSelection();
+    pageUrl = location.href;
   }
 
   function selectionChanged(event: Event) {
-    if (siteMode === 'manual' || (event.target instanceof Element
-      && event.target.closest('#huayue-selection,#huayue-selection-button,input,textarea,[contenteditable=true]'))) return;
+    checkRoute();
+    if (!event.isTrusted || siteMode === 'manual' || (event.target instanceof Element
+      && event.target.closest('#huayue-selection,#huayue-selection-button,input,textarea,[contenteditable]:not([contenteditable=false])'))) return;
     const selection = window.getSelection();
     const chosen = selection?.toString().trim().slice(0, 4_000) ?? '';
     if (!chosen) {
@@ -49,7 +68,7 @@ export default defineUnlistedScript(() => {
     if (lastSelection === chosen) return;
     lastSelection = chosen;
     if (siteMode === 'automatic') {
-      openCard(chosen);
+      openCard(chosen, true);
       return;
     }
     clearButton();
@@ -65,7 +84,9 @@ export default defineUnlistedScript(() => {
     trigger.setAttribute('aria-label', '翻译选中文字');
     trigger.style.cssText = 'padding:4px 8px;color:#17211b;background:#edf5e9;border:1px solid #b4c5ad;border-radius:5px;cursor:pointer';
     trigger.addEventListener('mousedown', (event) => event.preventDefault());
-    trigger.addEventListener('click', () => openCard(chosen));
+    trigger.addEventListener('click', (event) => {
+      if (event.isTrusted) openCard(chosen, true);
+    });
     shadow.append(trigger);
     document.documentElement.append(host);
     button = host;
@@ -77,6 +98,9 @@ export default defineUnlistedScript(() => {
   document.addEventListener('keyup', (event) => {
     if (event.key === 'Shift' || (event.shiftKey && event.key.startsWith('Arrow'))) selectionChanged(event);
   });
+  window.addEventListener('pagehide', resetSelection);
+  window.addEventListener('popstate', checkRoute);
+  window.navigation?.addEventListener('currententrychange', checkRoute);
   browser.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && (sitePrefix + location.origin) in changes) void refreshMode();
   });
@@ -129,6 +153,7 @@ function showCard(text: string) {
   let transfer: SelectionTransfer = { text };
   let translation = '';
   let revision = 0;
+  let requestId: string | undefined;
 
   function position() {
     const padding = 12;
@@ -140,8 +165,15 @@ function showCard(text: string) {
     host.style.top = `${Math.max(padding, y)}px`;
   }
 
+  function cancelRequest() {
+    if (!requestId) return;
+    void browser.runtime.sendMessage({ type: 'local:cancel', requestId }).catch(() => {});
+    requestId = undefined;
+  }
+
   function close() {
     revision += 1;
+    cancelRequest();
     host.remove();
     window.removeEventListener('keydown', escape, true);
   }
@@ -151,6 +183,7 @@ function showCard(text: string) {
   }
 
   async function attempt() {
+    cancelRequest();
     const current = ++revision;
     retry.hidden = settings.hidden = copy.hidden = true;
     result.textContent = '正在翻译…';
@@ -178,8 +211,10 @@ function showCard(text: string) {
         settings.hidden = false;
         return;
       }
+      requestId = translationRequestId();
       const response = await browser.runtime.sendMessage({
-        type: 'translation:run', engine: preferences.engine, pair: { sourceLanguage, targetLanguage }, texts: [text],
+        type: 'translation:run', requestId, engine: preferences.engine,
+        pair: { sourceLanguage, targetLanguage }, texts: [text],
       });
       if (revision !== current) return;
       if (response?.ok && typeof response.translations?.[0] === 'string') {
@@ -206,7 +241,10 @@ function showCard(text: string) {
         retry.hidden = false;
       }
     } finally {
-      if (revision === current) position();
+      if (revision === current) {
+        requestId = undefined;
+        position();
+      }
     }
   }
 

@@ -23,7 +23,7 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
     // Temporary browser fixture: capture menu registration and supply a deterministic model.
     // The production message handler, script injection, clipboard and card remain intact.
-    manifest.host_permissions = ['http://127.0.0.1/*'];
+    manifest.host_permissions = ['http://127.0.0.1/*', 'http://huayue-http.test/*'];
     await writeFile(manifestPath, JSON.stringify(manifest));
     const workerPath = join(fixture, manifest.background.service_worker);
     const bundle = await readFile(workerPath, 'utf8');
@@ -89,6 +89,7 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
     chrome = await launch({
       ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
       headless: true, pipe: true, enableExtensions: true,
+      args: ['--no-proxy-server', '--host-resolver-rules=MAP huayue-http.test 127.0.0.1'],
     });
     const extension = await chrome.installExtension(fixture);
     const page = await chrome.newPage();
@@ -113,7 +114,7 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
         globalThis.testDelay = delay;
         const [tab] = await chrome.tabs.query({ url });
         globalThis.testMenuClick({ menuItemId: 'translate-selection', selectionText: text, pageUrl: url }, tab);
-      }, { text, url, delay });
+      }, { text, url: page.url(), delay });
     }
 
     await selectAndClick('word');
@@ -160,6 +161,7 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
     }, url);
     await page.waitForSelector('#sentence [data-huayue-translation]');
     assert.equal(await page.$eval('#sentence [data-huayue-translation]', (node) => node.textContent), '第二句话跨行继续。');
+    assert.ok(await worker.evaluate(() => globalThis.testInputs.includes('A second sentence continues on another line.')));
 
     async function pageCommand(type, extras = {}) {
       return worker.evaluate(async ({ url, type, extras }) => {
@@ -171,10 +173,38 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
       await worker.evaluate(async (url) => {
         const [tab] = await chrome.tabs.query({ url });
         globalThis.testMenuClick({ menuItemId: 'translate-page', pageUrl: url }, tab);
-      }, url);
+      }, page.url());
     }
 
     await pageCommand('page:restore');
+    await page.evaluate(() => {
+      document.body.innerHTML = '<main><p id="filtered">Visible <span style="display:none">private hidden text</span>'
+        + 'sentence <span style="visibility:hidden">more hidden text</span><br>after a break.</p>'
+        + '<section style="opacity:0"><p>Another hidden paragraph.</p></section></main>';
+    });
+    await worker.evaluate(() => { globalThis.testInputs = []; });
+    await startPage();
+    await page.waitForSelector('#filtered [data-huayue-translation]');
+    assert.deepEqual(await worker.evaluate(() => globalThis.testInputs), ['Visible sentence after a break.']);
+    await page.evaluate(() => history.pushState({}, '', '/history-only'));
+    await page.waitForSelector('#filtered [data-huayue-translation]', { hidden: true });
+    await page.evaluate(() => history.replaceState({}, '', '/'));
+    await worker.evaluate(() => chrome.storage.local.set({
+      translationPreferences: { engine: 'mymemory', targetLanguage: 'zh' },
+    }));
+    await startPage();
+    let shortOnly;
+    for (let index = 0; index < 25 && !shortOnly?.error?.includes('短句'); index += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      shortOnly = await pageCommand('page:status');
+    }
+    assert.match(shortOnly.error, /短句/);
+    await page.evaluate(() => document.querySelector('main').append(document.createElement('p')));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.match((await pageCommand('page:status')).error, /短句/);
+    await worker.evaluate(() => chrome.storage.local.remove('translationPreferences'));
+    await pageCommand('page:restore');
+
     await page.evaluate(() => {
       document.body.innerHTML = `
         <main><p id="first">Visible text should be translated before very distant text.</p>
@@ -216,8 +246,11 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
       far.scrollIntoView({ block: 'center' });
     });
     await page.waitForFunction(() => document.querySelector('#far').textContent === '新的原文已翻译。', { polling: 50 });
+    const spacingEdit = '  Updated  original text after switching presentation modes.  ';
+    await page.$eval('#far', (node, raw) => { node.firstChild.data = raw; }, spacingEdit);
+    await page.waitForFunction(() => document.querySelector('#far').textContent === '新的原文已翻译。', { polling: 50 });
     await pageCommand('page:restore');
-    assert.equal(await page.$eval('#far', (node) => node.textContent), 'Updated original text after switching presentation modes.');
+    assert.equal(await page.$eval('#far', (node) => node.textContent), spacingEdit);
 
     await page.evaluate(() => {
       document.body.innerHTML = '<p id="slow">Slow navigation changes this page in the middle of translation.</p>';
@@ -292,8 +325,27 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
     assert.equal(await page.$('[data-huayue-translation]'), null);
     assert.equal(await page.$eval('#cloud-slow', (node) => node.textContent), 'The final paragraph stays original after cancellation.');
     assert.equal(await worker.evaluate(() => globalThis.testCloud.disconnected), 1);
+    const previousCalls = await worker.evaluate(() => globalThis.testCloud.requests.length);
+    await selectAndClick('cloud-ready');
+    for (let index = 0; index < 25 && await worker.evaluate(() => globalThis.testCloud.requests.length) === previousCalls; index += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.equal(await worker.evaluate(() => globalThis.testCloud.requests.length), previousCalls + 1);
+    await page.evaluate(() => history.pushState({}, '', '/selection-route'));
+    await page.waitForSelector('#huayue-selection', { hidden: true });
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    assert.equal(await worker.evaluate(() => globalThis.testCloud.disconnected), 2);
     assert.ok(await worker.evaluate(() => globalThis.testCloud.requests.every(({ provider }) => provider === 'openai')));
     assert.equal(await worker.evaluate(() => globalThis.testInputs.length), localCalls);
+
+    await worker.evaluate(() => chrome.storage.local.remove('translationPreferences'));
+    await page.goto(url.replace('127.0.0.1', 'huayue-http.test'));
+    assert.equal(await page.evaluate(() => isSecureContext), false);
+    await selectAndClick('word');
+    await page.waitForFunction(() => document.querySelector('#huayue-selection')?.shadowRoot
+      ?.querySelector('#result').textContent === '浏览器');
+    await startPage();
+    await page.waitForSelector('#word [data-huayue-translation]');
   } finally {
     await chrome?.close();
     server.close();

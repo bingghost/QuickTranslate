@@ -13,21 +13,31 @@ export type PageBlock = {
 };
 
 function available(element: HTMLElement) {
-  if (!element.getClientRects().length || element.closest(skipped)) return false;
-  const style = getComputedStyle(element);
-  return style.visibility === 'visible' && style.display !== 'none';
+  if (element.closest(skipped)) return false;
+  return element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
 }
 
 export function readBlock(element: HTMLElement, previous?: PageBlock): string {
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
-      const parent = node.parentElement;
-      if (parent?.closest(skipped) || parent?.closest(blockSelector) !== element) return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
+      if (node instanceof Element) {
+        if (node.matches(skipped) || node.matches(blockSelector)) return NodeFilter.FILTER_REJECT;
+        const style = getComputedStyle(node);
+        if (style.display === 'none' || style.opacity === '0' || style.contentVisibility === 'hidden') {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return node.tagName === 'BR' && style.visibility === 'visible' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+      return node.parentElement && getComputedStyle(node.parentElement).visibility === 'visible'
+        ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
     },
   });
   let content = '';
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node instanceof Element) {
+      content += ' ';
+      continue;
+    }
     const applied = previous?.applied;
     content += node === previous?.singleText && applied !== undefined && node.textContent === applied
       ? previous.original : node.textContent;
@@ -42,10 +52,11 @@ export function findBlocks(previous = new Map<HTMLElement, PageBlock>()): PageBl
     const old = previous.get(element);
     const text = readBlock(element, old);
     if (!text || !/\p{L}/u.test(text)) return [];
-    if (old?.text === text && (!old.singleText || old.singleText.parentElement === element)) return [old];
     const first = element.firstChild;
     const singleText = first instanceof Text && [...element.childNodes].every((node) =>
       node === first || (node instanceof HTMLElement && node.hasAttribute('data-huayue-translation'))) ? first : undefined;
+    if (old?.text === text && old.singleText === singleText
+      && (!singleText || singleText.data === (old.applied ?? old.original))) return [old];
     return [{ element, text, parts: splitText(text), singleText, original: singleText?.data }];
   });
 }
@@ -82,6 +93,7 @@ export function displayBlock(block: PageBlock, mode: 'translation' | 'bilingual'
   if (!block.translation || block.translation === block.text || !block.element.isConnected
     || readBlock(block.element) !== block.text) return;
   if (mode === 'translation' && block.singleText?.parentElement === block.element) {
+    block.original = block.singleText.data;
     block.applied = block.translation;
     block.singleText.data = block.applied;
     return;
