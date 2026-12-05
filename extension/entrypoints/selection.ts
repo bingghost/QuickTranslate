@@ -3,6 +3,7 @@ import { chromeLanguage, detectSource } from '../translation/local';
 import type { SelectionTransfer } from '../translation/selection-transfer';
 import { defaultPreferences, engineNames, engineNotice, sitePrefix, type SiteMode } from '../translation/settings';
 import { liveOfficialProvider, providerError } from '../translation/provider-settings';
+import { samePageUrl } from '../translation/page-state';
 
 const runtime = globalThis as typeof globalThis & { huayueSelectionInstalled?: boolean };
 
@@ -82,6 +83,10 @@ export default defineUnlistedScript(() => {
   void refreshMode();
   browser.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== browser.runtime.id || message?.type !== 'selection:show' || typeof message.text !== 'string') return;
+    if (typeof message.expectedUrl !== 'string' || !samePageUrl(location.href, message.expectedUrl)) {
+      reply(false);
+      return;
+    }
     openCard(message.text);
     reply(true);
   });

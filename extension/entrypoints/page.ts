@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { chromeLanguage, detectSource } from '../translation/local';
 import { displayBlock, findBlocks, restoreBlock, type PageBlock } from '../translation/page-content';
-import { originalState, type PageCommand, type PageMode, type PageState } from '../translation/page-state';
+import { originalState, samePageUrl, type PageCommand, type PageMode, type PageState } from '../translation/page-state';
 import { defaultPreferences, engineNotice, type Engine } from '../translation/settings';
 import { liveOfficialProvider, providerError } from '../translation/provider-settings';
 
@@ -32,6 +32,7 @@ export default defineUnlistedScript(() => {
     if (job && job.initialRoute !== route()) restore();
     switch (message?.type) {
       case 'page:start':
+        if (message.expectedUrl && !samePageUrl(location.href, message.expectedUrl)) break;
         restore();
         job = new PageJob(progress, restore);
         void job.start();
@@ -76,7 +77,7 @@ class PageJob {
   private disposed = false;
   private paused = false;
   private error?: string;
-  private waitForModel = false;
+  private requiresRetry = false;
 
   constructor(
     private readonly onState: (state: PageState) => void,
@@ -139,7 +140,7 @@ class PageJob {
 
   retry() {
     this.failures.clear();
-    this.waitForModel = false;
+    this.requiresRetry = false;
     this.error = undefined;
     if (this.sourceLanguage) this.pump();
     else void this.start();
@@ -195,7 +196,7 @@ class PageJob {
 
   private pump() {
     if (!this.current()) return;
-    if (this.sourceLanguage && !this.paused && !this.waitForModel) {
+    if (this.sourceLanguage && !this.paused && !this.requiresRetry) {
       const parts = this.pendingInViewport();
       while (this.inFlight.size < parallelBatches && parts.length) {
         void this.translateBatch(this.sourceLanguage, parts.splice(0, batchSize));
@@ -225,9 +226,10 @@ class PageJob {
       });
       if (!this.current()) return;
       if (!response?.ok || !Array.isArray(response.translations) || response.translations.length !== texts.length) {
-        const blocked = ['MODEL_NOT_READY', 'PROVIDER_CONSENT_REQUIRED', 'KEY_MISSING', 'AUTH_FAILED', 'QUOTA_EXCEEDED', 'RATE_LIMITED']
-          .includes(response?.code);
-        this.waitForModel ||= blocked;
+        this.requiresRetry ||= [
+          'MODEL_NOT_READY', 'PROVIDER_CONSENT_REQUIRED', 'KEY_MISSING', 'KEYCHAIN_LOCKED', 'KEYCHAIN_DENIED',
+          'HELPER_UNAVAILABLE', 'HELPER_VERSION_MISMATCH', 'AUTH_FAILED', 'QUOTA_EXCEEDED', 'RATE_LIMITED', 'NETWORK',
+        ].includes(response?.code);
         this.fail(texts, response?.code === 'MODEL_NOT_READY' ? '请先在设置页准备语言包，再重试。'
           : liveOfficialProvider(this.engine) ? providerError(response?.code) : undefined);
         return;

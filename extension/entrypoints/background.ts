@@ -16,10 +16,12 @@ export default defineBackground(() => {
   const jobKey = (sender: Browser.runtime.MessageSender, requestId: string) =>
     `${sender.documentId ?? sender.tab?.id ?? 'extension'}:${requestId}`;
   browser.runtime.onInstalled.addListener(() => {
-    browser.contextMenus.create({ id: selectionMenu, title: '翻译选中文字', contexts: ['selection'] });
-    browser.contextMenus.create({
-      id: pageMenu, title: '翻译此页', contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'],
-    });
+    void browser.contextMenus.removeAll().then(() => {
+      browser.contextMenus.create({ id: selectionMenu, title: '翻译选中文字', contexts: ['selection'] });
+      browser.contextMenus.create({
+        id: pageMenu, title: '翻译此页', contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'],
+      });
+    }).catch(() => {});
     void syncSites().catch(() => {});
   });
   browser.runtime.onStartup.addListener(() => { void syncSites().catch(() => {}); });
@@ -29,7 +31,7 @@ export default defineBackground(() => {
   browser.contextMenus.onClicked.addListener((info, tab) => {
     if (!tab?.id) return;
     if (info.menuItemId === pageMenu) {
-      void pageCommand(tab.id, { type: 'page:start' }).then((state) => {
+      void pageCommand(tab.id, { type: 'page:start', expectedUrl: info.pageUrl }).then((state) => {
         if (state.error === restrictedPage) return browser.runtime.openOptionsPage();
       }).catch(() => {});
       return;
@@ -164,7 +166,7 @@ async function showSelection(tabId: number, url: string, frameId: number, text: 
     await showInSettings({ text, reason: 'restricted' });
     return;
   }
-  await sendToDocument(tabId, '/selection.js', { type: 'selection:show', text });
+  await sendToDocument(tabId, '/selection.js', { type: 'selection:show', text, expectedUrl: url });
 }
 
 async function sendToDocument(tabId: number, file: '/selection.js' | '/page.js', message: unknown) {

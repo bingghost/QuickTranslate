@@ -9,6 +9,19 @@ import { launch } from 'puppeteer-core';
 
 const pair = { sourceLanguage: 'en', targetLanguage: 'zh' };
 const output = resolve('extension/.output/chrome-mv3');
+const publicRegression = process.env.HUAYUE_PUBLIC_REGRESSION === '1';
+const publicPages = [
+  ['NASA 新闻', 'https://science.nasa.gov/blogs/europa-clipper/2026/12/03/nasas-europa-clipper-successfully-completes-earth-gravity-assist/'],
+  ['MDN 技术文档', 'https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API'],
+];
+
+async function openPopup(chrome, id, page) {
+  const popupUrl = `chrome-extension://${id}/popup.html`;
+  const popupTarget = chrome.waitForTarget((target) => target.url() === popupUrl);
+  const extension = (await chrome.extensions()).get(id);
+  await extension.triggerAction(page);
+  return (await popupTarget).asPage();
+}
 
 async function checkWholePage(chrome, id) {
   const html = await readFile(new URL('./fixtures/reading.html', import.meta.url), 'utf8');
@@ -21,9 +34,7 @@ async function checkWholePage(chrome, id) {
     const page = await chrome.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/`);
     const original = await page.$eval('#plain', (node) => node.textContent);
-    await chrome.extensions().then((installed) => installed.get(id).triggerAction(page));
-    const popupTarget = await chrome.waitForTarget((target) => target.url() === `chrome-extension://${id}/popup.html`);
-    const popup = await popupTarget.asPage();
+    const popup = await openPopup(chrome, id, page);
     await popup.click('#translate-page');
     await page.waitForSelector('#plain [data-huayue-translation]', { timeout: 10_000 });
     const translation = await page.$eval('#plain [data-huayue-translation]', (node) => node.textContent);
@@ -41,9 +52,69 @@ async function checkWholePage(chrome, id) {
       document.querySelector('#plain').textContent === original && !document.querySelector('[data-huayue-translation]'), {}, original);
     await page.click('#jump');
     assert.equal(new URL(page.url()).hash, '#destination');
+    await page.close();
     return translation;
   } finally {
     server.close();
+  }
+}
+
+async function checkPublicPage(chrome, id, url) {
+  const page = await chrome.newPage();
+  try {
+    const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 25_000 });
+    assert.ok(response?.ok(), `${response?.status()} ${page.url()}`);
+    await page.waitForSelector('main h1');
+    const title = await page.$eval('main h1', (node) => node.textContent);
+    await page.$eval('main h1', (node) => node.scrollIntoView({ block: 'center' }));
+    const popup = await openPopup(chrome, id, page);
+    await popup.click('#translate-page');
+    const selector = 'main h1 [data-huayue-translation]';
+    await page.waitForFunction((selector) => /[\p{Script=Han}]/u.test(document.querySelector(selector)?.textContent ?? ''),
+      { polling: 100, timeout: 20_000 }, selector);
+    const translation = await page.$eval(selector, (node) => node.textContent.trim());
+    await popup.click('#restore-page');
+    await page.waitForFunction((title) => document.querySelector('main h1').textContent === title
+      && !document.querySelector('[data-huayue-translation]'), { polling: 100 }, title);
+    return translation;
+  } finally {
+    await page.close();
+  }
+}
+
+async function restartWorker(page, oldTarget) {
+  const cdp = await page.createCDPSession();
+  const known = new Map();
+  cdp.on('ServiceWorker.workerVersionUpdated', ({ versions }) => {
+    for (const version of versions) known.set(version.versionId, version);
+  });
+  try {
+    await cdp.send('ServiceWorker.enable');
+    const pick = () => [...known.values()].find(({ scriptURL, runningStatus }) =>
+      scriptURL === oldTarget.url() && runningStatus === 'running');
+    for (let i = 0; i < 50 && !pick(); i += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+    const version = pick();
+    assert.ok(version, 'CDP 应能找到当前扩展后台');
+    await cdp.send('ServiceWorker.stopWorker', { versionId: version.versionId });
+    const current = () => known.get(version.versionId);
+    for (let i = 0; i < 100 && current()?.runningStatus !== 'stopped'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal(current()?.runningStatus, 'stopped');
+    await cdp.send('ServiceWorker.startWorker', { scopeURL: new URL('/', oldTarget.url()).href });
+    for (let i = 0; i < 100 && current()?.runningStatus !== 'running'; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.equal(current()?.runningStatus, 'running');
+    assert.ok(current().targetId && current().targetId !== version.targetId);
+    const result = await page.evaluate((pair) => chrome.runtime.sendMessage({
+      type: 'local:translate', pair, texts: ['The background service restarts and translates another sentence.'],
+    }), pair);
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.match(result.translations[0], /[\p{Script=Han}]/u);
+    return result.translations[0];
+  } finally {
+    await cdp.detach();
   }
 }
 
@@ -63,8 +134,9 @@ async function withExtension(profile, args, check) {
   }
 }
 
-test('从划阅首次准备语言包，断网重启后由后台翻译新句', { timeout: 120_000 }, async (t) => {
-  const profile = await mkdtemp(join(tmpdir(), 'huayue-live-'));
+test('从划阅首次准备语言包，断网重启后由后台翻译新句', { timeout: 150_000 }, async (t) => {
+  const sandbox = await mkdtemp(join(tmpdir(), 'huayue-live-'));
+  const profile = join(sandbox, 'profile');
   try {
     await withExtension(profile, [], async (chrome, page, id) => {
       await page.waitForSelector('#local-submit:not([disabled])');
@@ -72,7 +144,8 @@ test('从划阅首次准备语言包，断网重启后由后台翻译新句', { 
       const ready = await page.evaluate((pair) => Translator.availability(pair), pair);
       assert.ok(['downloadable', 'downloading'].includes(ready), ready);
       const worker = await chrome.waitForTarget((target) => target.type() === 'service_worker' && target.url().includes(id));
-      assert.equal(await (await worker.worker()).evaluate(() => typeof Translator), 'function');
+      // Opening a debugger on the worker affects how Chrome starts its replacement.
+      if (!publicRegression) assert.equal(await (await worker.worker()).evaluate(() => typeof Translator), 'function');
 
       await page.evaluate(() => {
         const progress = document.querySelector('#local-progress');
@@ -88,7 +161,13 @@ test('从划阅首次准备语言包，断网重启后由后台翻译新句', { 
       assert.match(translation, /[\p{Script=Han}]/u);
       assert.ok(download.some((fraction) => fraction > 0));
       t.diagnostic(`${await chrome.version()}，扩展页面 ${ready} → 下载就绪：${translation}`);
+      if (publicRegression) t.diagnostic(`后台主动停止后重新启动，新句：${await restartWorker(page, worker)}`);
       t.diagnostic(`整页三种显示路径：${await checkWholePage(chrome, id)}`);
+      if (publicRegression) {
+        for (const [name, url] of publicPages) {
+          t.diagnostic(`${name}原文恢复通过，标题译文：${await checkPublicPage(chrome, id, url)}`);
+        }
+      }
     });
 
     await withExtension(profile, ['--proxy-server=http://127.0.0.1:1', '--proxy-bypass-list=<-loopback>'], async (chrome, page) => {
@@ -104,6 +183,6 @@ test('从划阅首次准备语言包，断网重启后由后台翻译新句', { 
       t.diagnostic(`离线后台新句：${translation.translations[0]}`);
     });
   } finally {
-    await rm(profile, { recursive: true, force: true, maxRetries: 3 });
+    await rm(sandbox, { recursive: true, force: true, maxRetries: 3 });
   }
 });

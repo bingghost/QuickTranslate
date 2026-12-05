@@ -36,7 +36,7 @@ sequenceDiagram
 
 首版本机助手使用 macOS 文件型钥匙串。Chrome 后台读取采用禁止鉴权弹窗的兼容选项。实测在隔离钥匙串锁定时，改用 LAContext 的纯现代选项会挂起直到请求超时，兼容选项能直接返回锁定或拒绝状态。隔离钥匙串创建与测试核对入口仅编入调试版本。
 
-跨进程动作限定为 `hello`、`credentialStatus`、`openSettings`、`testProvider`、`translate`、`cancel`。使用 `version`、`requestId`、`operation` 标识请求。翻译请求只包含选定服务、模型、语种和文本段。助手按服务白名单选择固定 HTTPS origin，拒绝来自页面脚本的任意 URL、头部和命令。首版协议设置 256 KiB 单消息上限，逐字节处理短读，超限早拒绝，大任务拆批。错误对象只包含归类、可重试状态和可公开的简要说明。
+跨进程动作限定为 `hello`、`credentialStatus`、`openSettings`、`testProvider`、`translate`。取消时，扩展后台断开该请求的原生消息端口，页面同时丢弃迟到结果。已经发往服务的请求可能计入服务账单。协议使用 `version`、`requestId`、`operation` 标识请求。翻译请求只包含选定服务、模型、语种和文本段。助手按服务白名单选择固定 HTTPS origin，拒绝来自页面脚本的任意 URL、头部和命令。首版协议设置 256 KiB 单消息上限，支持短读与超限早拒绝，大任务拆批。错误对象只包含归类、可重试状态和可公开的简要说明。
 
 [Apple Keychain 添加凭据](https://developer.apple.com/documentation/security/adding-a-password-to-the-keychain) · [通用密码条目](https://developer.apple.com/documentation/security/ksecclassgenericpassword)
 

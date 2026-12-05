@@ -33,6 +33,34 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
         globalThis.testMenuClick = listener;
         realAddListener(listener);
       };
+      globalThis.testCloud = { requests: [], disconnected: 0 };
+      chrome.runtime.connectNative = () => {
+        let handle;
+        let timer;
+        let translating = false;
+        return {
+          onMessage: { addListener(listener) { handle = listener; } },
+          onDisconnect: { addListener() {} },
+          postMessage({ version, requestId, operation, provider, texts }) {
+            const reply = ({ ok: true, version, requestId });
+            if (operation === 'hello') {
+              queueMicrotask(() => handle(reply));
+              return;
+            }
+            translating = true;
+            testCloud.requests.push({ provider, texts });
+            const code = testCloud.error;
+            timer = setTimeout(() => {
+              translating = false;
+              handle(code ? { ...reply, ok: false, code } : { ...reply, translations: texts.map(() => '来自所选服务。') });
+            }, testCloud.delay ?? 0);
+          },
+          disconnect() {
+            if (translating) testCloud.disconnected += 1;
+            clearTimeout(timer);
+          },
+        };
+      };
       globalThis.Translator = {
         async availability() { return 'available'; },
         async create() {
@@ -110,6 +138,8 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
       ?.querySelector('#result').textContent === '第二句话跨行继续。');
     await new Promise((resolve) => setTimeout(resolve, 450));
     assert.equal(await page.$eval('#huayue-selection >>> #result', (node) => node.textContent), '第二句话跨行继续。');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('#huayue-selection'));
 
     await worker.evaluate(async (url) => {
       const [tab] = await chrome.tabs.query({ url });
@@ -206,6 +236,64 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
     await new Promise((resolve) => setTimeout(resolve, 500));
     assert.equal(await page.$eval('#fresh', (node) => node.textContent), 'This new route must keep its own content.');
     assert.equal(await page.$('[data-huayue-translation]'), null);
+
+    await worker.evaluate(async (url) => {
+      const [tab] = await chrome.tabs.query({ url: url + 'new-document' });
+      globalThis.testMenuClick({ menuItemId: 'translate-selection', pageUrl: url, selectionText: 'Browser' }, tab);
+      globalThis.testMenuClick({ menuItemId: 'translate-page', pageUrl: url }, tab);
+    }, url);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(await page.$('#huayue-selection'), null);
+    assert.equal(await page.$('[data-huayue-translation]'), null);
+
+    await page.goto(url);
+    await page.evaluate(() => {
+      document.body.innerHTML = '<main><p id="cloud-ready">This first paragraph will be kept after a later error.</p></main>';
+    });
+    await worker.evaluate(() => chrome.storage.local.set({
+      translationPreferences: { engine: 'openai', targetLanguage: 'zh' },
+      'official-provider:openai': { consent: true, model: 'test-model' },
+    }));
+    const localCalls = await worker.evaluate(() => globalThis.testInputs.length);
+    await startPage();
+    await page.waitForSelector('#cloud-ready [data-huayue-translation]');
+    for (const [id, code, label] of [['rate', 'RATE_LIMITED', '请求频率'], ['network', 'NETWORK', '检查网络']]) {
+      await worker.evaluate((code) => { globalThis.testCloud.error = code; }, code);
+      await page.evaluate((id) => {
+        const p = document.createElement('p');
+        p.id = id;
+        p.textContent = 'Original content to keep after this simulated ' + id + ' error.';
+        document.querySelector('main').append(p);
+      }, id);
+      let status;
+      for (let index = 0; index < 25 && !status?.error?.includes(label); index += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        status = await pageCommand('page:status');
+      }
+      assert.equal(status.phase, 'failed');
+      assert.ok(status.error.includes(label));
+      assert.equal(await page.$eval('#cloud-ready [data-huayue-translation]', (node) => node.textContent), '来自所选服务。');
+      assert.equal(await page.$eval('#' + id, (node) => node.textContent), `Original content to keep after this simulated ${id} error.`);
+      await worker.evaluate(() => { globalThis.testCloud.error = undefined; });
+      await pageCommand('page:retry');
+      await page.waitForSelector(`#${id} [data-huayue-translation]`);
+    }
+    await worker.evaluate(() => { globalThis.testCloud.delay = 700; });
+    await page.evaluate(() => document.querySelector('main').insertAdjacentHTML('beforeend',
+      '<p id="cloud-slow">The final paragraph stays original after cancellation.</p>'));
+    const slowSent = () => worker.evaluate(() =>
+      globalThis.testCloud.requests.some(({ texts }) => texts.some((text) => text.startsWith('The final paragraph'))));
+    for (let index = 0; index < 25 && !await slowSent(); index += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    }
+    assert.ok(await slowSent());
+    await pageCommand('page:restore');
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    assert.equal(await page.$('[data-huayue-translation]'), null);
+    assert.equal(await page.$eval('#cloud-slow', (node) => node.textContent), 'The final paragraph stays original after cancellation.');
+    assert.equal(await worker.evaluate(() => globalThis.testCloud.disconnected), 1);
+    assert.ok(await worker.evaluate(() => globalThis.testCloud.requests.every(({ provider }) => provider === 'openai')));
+    assert.equal(await worker.evaluate(() => globalThis.testInputs.length), localCalls);
   } finally {
     await chrome?.close();
     server.close();

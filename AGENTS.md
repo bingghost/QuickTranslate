@@ -23,6 +23,7 @@
 | `npm run dev` | 监听源码并生成开发版。在 `chrome://extensions` 开启开发者模式，点「加载已解压的扩展程序」，选 `extension/.output/chrome-mv3-dev/`。结束监听按 Ctrl+C |
 | `npm run check` | 一键跑完当前所有检查，包括 TypeScript 类型检查、MV3 生产构建、Swift 编译、隔离 Chrome 实装及两种语言的跨文件导航测试 |
 | `npm run check:local` | 用新 Chrome 配置真实下载英中语言包，实测整页翻译和显示模式，再阻断网络并重启，实测后台翻译新句。首次下载需要联网 |
+| `npm run check:regression` | 先跑 `npm run check`，再用新 Chrome 配置实测 NASA 新闻和 MDN 文档、停止并重启后台，以及断网翻译。需要联网下载本机语言包和访问两张公开网页 |
 | `npm run check:site` | 用临时扩展副本及预授予的本地站点权限，复验站点隔离、重启保存和注销自动注入 |
 | `npm run check:site:prompt` | 用原始扩展和可见临时 Chrome 配置复验原生可选权限。如 Chrome 弹出权限窗口，选择允许测试站点 |
 | `npm run check:native:window` | 以临时 Chrome 配置注册并握手，在隔离钥匙串中验证原生窗保存、替换、删除密钥和锁定提示。结束后清理测试注册和临时钥匙串 |
