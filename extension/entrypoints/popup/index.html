@@ -6,32 +6,44 @@
     <title>快译</title>
   </head>
   <body>
-    <h1>快译</h1>
-    <label>翻译服务<select id="tab-engine" disabled></select></label>
-    <label>目标语言<select id="tab-target-language" disabled></select></label>
-    <label>本站划词
-      <select id="site-mode" disabled>
-        <option value="manual">手动右键</option>
-        <option value="button">显示译按钮</option>
-        <option value="automatic">选中即译</option>
-      </select>
-    </label>
-    <p id="popup-settings-status" role="status"></p>
-    <div class="actions">
-      <button id="translate-page" type="button">翻译此页</button>
-      <button id="restore-page" type="button" disabled>恢复原文</button>
-      <button id="pause-page" type="button" hidden>暂停</button>
-      <button id="resume-page" type="button" hidden>继续</button>
-      <button id="retry-page" type="button" hidden>重试失败段</button>
-    </div>
-    <label>页面显示
-      <select id="page-mode" disabled>
-        <option value="bilingual">双语对照</option>
-        <option value="translation">仅译文</option>
-      </select>
-    </label>
-    <p id="page-status" role="status"></p>
-    <button id="open-settings" type="button">设置</button>
+    <header>
+      <img src="/icon/mark.svg" alt="" width="24" height="24">
+      <h1>快译</h1>
+      <button id="open-settings" class="icon" type="button" aria-label="设置" title="设置">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+          <path d="M14 17H5M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>
+        </svg>
+      </button>
+    </header>
+    <section>
+      <label>翻译服务<select id="tab-engine" disabled></select></label>
+      <label>目标语言<select id="tab-target-language" disabled></select></label>
+      <label>本站划词
+        <select id="site-mode" disabled>
+          <option value="manual">手动右键</option>
+          <option value="button">显示译按钮</option>
+          <option value="automatic">选中即译</option>
+        </select>
+      </label>
+      <p id="popup-settings-status" role="status"></p>
+    </section>
+    <section>
+      <div class="actions">
+        <button id="translate-page" class="primary" type="button">翻译此页</button>
+        <button id="pause-page" type="button" hidden>暂停</button>
+        <button id="resume-page" type="button" hidden>继续</button>
+        <button id="retry-page" type="button" hidden>重试失败段</button>
+        <button id="restore-page" type="button" disabled>恢复原文</button>
+      </div>
+      <progress id="page-progress" hidden></progress>
+      <p id="page-status" role="status"></p>
+      <label>页面显示
+        <select id="page-mode" disabled>
+          <option value="bilingual">双语对照</option>
+          <option value="translation">仅译文</option>
+        </select>
+      </label>
+    </section>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

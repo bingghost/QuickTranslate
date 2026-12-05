@@ -9,6 +9,7 @@ const pause = document.querySelector<HTMLButtonElement>('#pause-page')!;
 const resume = document.querySelector<HTMLButtonElement>('#resume-page')!;
 const retry = document.querySelector<HTMLButtonElement>('#retry-page')!;
 const status = document.querySelector<HTMLParagraphElement>('#page-status')!;
+const progress = document.querySelector<HTMLProgressElement>('#page-progress')!;
 const engine = document.querySelector<HTMLSelectElement>('#tab-engine')!;
 const language = document.querySelector<HTMLSelectElement>('#tab-target-language')!;
 const mode = document.querySelector<HTMLSelectElement>('#site-mode')!;
@@ -82,6 +83,9 @@ function render(state: PageState) {
   resume.hidden = state.phase !== 'paused';
   retry.hidden = state.phase !== 'failed' || !state.total;
   pageMode.value = state.mode;
+  progress.hidden = state.phase === 'idle' || state.total === 0;
+  progress.max = state.total || 1;
+  progress.value = state.completed;
   status.textContent = state.error ?? (state.phase === 'idle' ? '' : `已翻译 ${state.completed} / ${state.total} 段`);
 }
 

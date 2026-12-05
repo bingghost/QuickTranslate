@@ -1,46 +1,69 @@
-:root {
-  color-scheme: light dark;
-  font: 13px/1.5 system-ui, sans-serif;
-}
+@import '../../ui.css';
 
 body {
-  box-sizing: border-box;
-  width: 316px;
-  margin: 0;
-  padding: 14px;
+  width: 320px;
+  padding: 16px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 h1 {
-  margin: 0 0 12px;
-  font-size: 18px;
+  flex: 1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+section {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+section + section {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 
 label {
   display: grid;
-  grid-template-columns: 66px minmax(0, 1fr);
+  grid-template-columns: 1fr 176px;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
+  color: var(--secondary);
 }
 
-select, button {
-  min-height: 30px;
-  padding: 3px 8px;
-  font: inherit;
+button.primary {
+  flex: 1;
+}
+
+button.icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  padding: 0;
+  color: var(--secondary);
+  background-color: transparent;
+  border-color: transparent;
+}
+
+button.icon:hover:enabled {
+  background-color: var(--hover);
+  border-color: transparent;
+}
+
+button.icon svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin: 12px 0 8px;
-}
-
-p {
-  margin: 5px 0 8px;
-  overflow-wrap: anywhere;
-}
-
-p:empty {
-  display: none;
+  gap: 8px;
 }

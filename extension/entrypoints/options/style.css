@@ -1,0 +1,131 @@
+@import '../../ui.css';
+
+body {
+  max-width: 672px;
+  margin: 0 auto;
+  padding: 40px 16px 64px;
+  font-size: 14px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 32px;
+}
+
+h1, h2, h3, legend {
+  margin: 0;
+  font-weight: 600;
+}
+
+h1 {
+  font-size: 20px;
+}
+
+h2 {
+  font-size: 16px;
+}
+
+h3, legend {
+  font-size: 14px;
+}
+
+.hint {
+  color: var(--secondary);
+}
+
+/* A top-level block of the page. */
+.panel {
+  display: grid;
+  gap: 12px;
+  margin-top: 32px;
+  padding-top: 32px;
+  border-top: 1px solid var(--line);
+}
+
+#site-authorization + .panel {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* A bordered group inside a panel. */
+.card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+/* Floated so that it lays out as an ordinary heading row of the card. */
+legend {
+  display: flex;
+  float: left;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0;
+}
+
+.badge {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.badge[data-state="ready"] {
+  color: var(--accent-text);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 240px;
+  gap: 16px;
+  align-items: center;
+  color: var(--secondary);
+}
+
+.check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--secondary);
+}
+
+.check input {
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+textarea {
+  width: 100%;
+}
+
+/* Translated text, marked like a note beside the original. */
+.translation {
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+}
+
+#site-authorization {
+  margin-bottom: 32px;
+  border-color: var(--accent);
+}
+
+#authorize-origin {
+  font-family: ui-monospace, monospace;
+}
+
+#selection-notice {
+  color: var(--accent-text);
+}
