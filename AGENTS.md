@@ -34,6 +34,7 @@
 | `npm run build:swift` | 构建 Mac 助手工程。开发时可用 `swift run --package-path mac-helper HuaYueHelper --settings` 打开设置窗口 |
 | `npm run release:build` | 将扩展和带安装、卸载命令的 Mac 助手打包，输出到 `release/<版本>/`，并生成 `SHA256SUMS` |
 | `npm run release:check` | 校验并实装已构建的两个 ZIP，走通本机翻译、助手窗口、重装和卸载。需要联网准备语言包 |
+| `npm run release:official` | 用发布包和本机已安装的助手检查三家的密钥配置状态。加 `-- --send` 和可用模型参数可执行真实官方翻译，详见 [待确认事项](doc/plan/待确认.md) |
 | `npm test` | 仅运行测试，Chrome 用例读取已有的生产构建产物。平时优先用 `npm run check` |
 | `git status --short --branch` | 查看本地分支和文件变动。项目初始分支为 `main` |
 
