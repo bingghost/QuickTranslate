@@ -25,6 +25,6 @@ test('TypeScript 跨文件查找定义和引用', () => {
 test('Swift 跨文件查找定义和引用', () => {
   const entry = 'mac-helper/Sources/HuaYueHelper/main.swift';
   const implementation = 'mac-helper/Sources/HuaYueHelper/Bootstrap.swift';
-  assert.match(navigate('def', entry, 'print(', 'versionText'), /HuaYueHelper\/Bootstrap\.swift:/);
+  assert.match(navigate('def', entry, 'print(Bootstrap.versionText()', 'versionText'), /HuaYueHelper\/Bootstrap\.swift:/);
   assert.match(navigate('refs', implementation, 'func versionText', 'versionText'), /HuaYueHelper\/main\.swift:/);
 });

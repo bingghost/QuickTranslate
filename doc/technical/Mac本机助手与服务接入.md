@@ -34,6 +34,8 @@ sequenceDiagram
 
 在原生窗口本地输入 API Key，按服务独立写入 `kSecClassGenericPassword`。使用稳定的服务名和账号标识，设为不同步。用 `SecItemAdd`、`SecItemUpdate`、`SecItemCopyMatching` 和 `SecItemDelete` 完成增改查删，分别处理不存在、锁定、用户拒绝或权限错误。扩展只收到 `configured`、`missing` 或明确的错误；密钥值仅在助手处理请求所需的时间内使用。设备日志、扩展存储和验收报告不记录密钥、授权头或真实网页原文。
 
+首版本机助手使用 macOS 文件型钥匙串。Chrome 后台读取采用禁止鉴权弹窗的兼容选项。实测在隔离钥匙串锁定时，改用 LAContext 的纯现代选项会挂起直到请求超时，兼容选项能直接返回锁定或拒绝状态。隔离钥匙串创建与测试核对入口仅编入调试版本。
+
 跨进程动作限定为 `hello`、`credentialStatus`、`openSettings`、`testProvider`、`translate`、`cancel`。使用 `version`、`requestId`、`operation` 标识请求。翻译请求只包含选定服务、模型、语种和文本段。助手按服务白名单选择固定 HTTPS origin，拒绝来自页面脚本的任意 URL、头部和命令。首版协议设置 256 KiB 单消息上限，逐字节处理短读，超限早拒绝，大任务拆批。错误对象只包含归类、可重试状态和可公开的简要说明。
 
 [Apple Keychain 添加凭据](https://developer.apple.com/documentation/security/adding-a-password-to-the-keychain) · [通用密码条目](https://developer.apple.com/documentation/security/ksecclassgenericpassword)

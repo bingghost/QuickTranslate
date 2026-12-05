@@ -10,6 +10,7 @@ enum NativeHost {
         let version: Int
         let requestId: String
         let operation: String
+        var provider: OfficialProvider?
     }
 
     private struct Reply: Encodable {
@@ -19,6 +20,7 @@ enum NativeHost {
         var code: String?
         var helperVersion: String?
         var operations: [String]?
+        var configured: Bool?
     }
 
     private enum FramingError: Error {
@@ -58,10 +60,21 @@ enum NativeHost {
             return Reply(
                 requestId: request.requestId, ok: true,
                 helperVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0",
-                operations: ["hello", "openSettings"]
+                operations: ["hello", "openSettings", "credentialStatus"]
             )
         }
         guard greeted else { return Reply(requestId: request.requestId, ok: false, code: "HANDSHAKE_REQUIRED") }
+        if request.operation == "credentialStatus" {
+            guard let provider = request.provider else {
+                return Reply(requestId: request.requestId, ok: false, code: "INVALID_REQUEST")
+            }
+            do {
+                let configured = try CredentialStore.current().read(provider) != nil
+                return Reply(requestId: request.requestId, ok: true, configured: configured)
+            } catch {
+                return Reply(requestId: request.requestId, ok: false, code: (error as? CredentialError)?.code ?? "KEYCHAIN_FAILED")
+            }
+        }
         guard request.operation == "openSettings" else {
             return Reply(requestId: request.requestId, ok: false, code: "UNKNOWN_OPERATION")
         }

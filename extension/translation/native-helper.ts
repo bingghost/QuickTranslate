@@ -10,9 +10,13 @@ export type NativeReply = {
   code?: string;
   helperVersion?: string;
   operations?: string[];
+  configured?: boolean;
 };
 
-export async function nativeRequest(operation: 'hello' | 'openSettings'): Promise<NativeReply> {
+export type NativeOperation = 'hello' | 'openSettings' | 'credentialStatus';
+export type NativeProvider = 'deepl' | 'openai' | 'claude';
+
+export async function nativeRequest(operation: NativeOperation, provider?: NativeProvider): Promise<NativeReply> {
   let port: ReturnType<typeof browser.runtime.connectNative>;
   try {
     port = browser.runtime.connectNative(hostName);
@@ -36,7 +40,7 @@ export async function nativeRequest(operation: 'hello' | 'openSettings'): Promis
     function send(next: string) {
       current = crypto.randomUUID();
       try {
-        port.postMessage({ version, requestId: current, operation: next });
+        port.postMessage({ version, requestId: current, operation: next, ...(next !== 'hello' && provider && { provider }) });
       } catch {
         finish({ ok: false, code: 'HELPER_DISCONNECTED' });
       }

@@ -42,8 +42,9 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== browser.runtime.id) return;
     if (message?.type === 'native:request' && sender.url?.startsWith(browser.runtime.getURL('/'))
-      && (message.operation === 'hello' || message.operation === 'openSettings')) {
-      void nativeRequest(message.operation).then(respond, () => respond({ ok: false, code: 'HELPER_UNAVAILABLE' }));
+      && (message.operation === 'hello' || message.operation === 'openSettings'
+        || (message.operation === 'credentialStatus' && ['deepl', 'openai', 'claude'].includes(message.provider)))) {
+      void nativeRequest(message.operation, message.provider).then(respond, () => respond({ ok: false, code: 'HELPER_UNAVAILABLE' }));
       return true;
     }
     if (message?.type === 'translation:preferences') {

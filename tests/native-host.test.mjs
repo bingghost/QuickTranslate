@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
 import { copyFile, mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -46,6 +47,8 @@ test('隔离 Chrome 连接已注册 Mac 助手并识别注销后的断连', { ti
   const helper = join(temporary, 'Huayue Helper Test');
   const manifest = join(profile, 'NativeMessagingHosts', hostName + '.json');
   const showWindow = process.env.HUAYUE_NATIVE_WINDOW === '1';
+  const keychain = join(temporary, 'huayue-fixture.keychain-db');
+  const env = showWindow ? { ...process.env, HUAYUE_TEST_KEYCHAIN: keychain } : process.env;
   let chrome;
   let settingsProcess;
   function register(operation) {
@@ -53,11 +56,12 @@ test('隔离 Chrome 连接已注册 Mac 助手并识别注销后的断连', { ti
   }
   try {
     await copyFile(binary, helper);
+    if (showWindow) execFileSync(helper, ['--create-test-keychain', keychain]);
     register('install');
     assert.ok((await stat(manifest)).isFile());
     chrome = await launch({
       ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
-      headless: true, pipe: true, enableExtensions: true, userDataDir: profile,
+      headless: true, pipe: true, enableExtensions: true, userDataDir: profile, env,
     });
     const extension = await chrome.installExtension(resolve('extension/.output/chrome-mv3'));
     const options = await chrome.newPage();
@@ -94,6 +98,70 @@ test('隔离 Chrome 连接已注册 Mac 助手并识别注销后的断连', { ti
         if (!opened.includes('划阅本机助手')) await setTimeout(150);
       }
       assert.match(opened, /划阅本机助手/);
+      async function credentialStatus(provider = 'deepl') {
+        return options.evaluate((provider) => chrome.runtime.sendMessage({
+          type: 'native:request', operation: 'credentialStatus', provider,
+        }), provider);
+      }
+      assert.equal((await credentialStatus()).configured, false);
+      async function editCredential(value) {
+        const script = `
+          set secret to system attribute "HUAYUE_TEST_INPUT"
+          set wanted to "${value ? '保存密钥' : '删除密钥'}"
+          tell application "System Events"
+            tell (first application process whose unix id is ${settingsProcess})
+              set panel to first window whose name is "划阅本机助手"
+              set elements to entire contents of panel
+              if secret is not "" then
+                repeat with itemRef in elements
+                  set target to contents of itemRef
+                  if role of target is "AXTextField" and subrole of target is "AXSecureTextField" then set value of target to secret
+                end repeat
+              end if
+              repeat with itemRef in elements
+                set target to contents of itemRef
+                if role of target is "AXButton" and name of target is wanted then
+                  perform action "AXPress" of target
+                  return
+                end if
+              end repeat
+              error "Fixture button not found"
+            end tell
+          end tell
+        `;
+        const action = spawnSync('osascript', ['-e', script], {
+          encoding: 'utf8', timeout: 4_000,
+          env: { ...process.env, HUAYUE_TEST_INPUT: value },
+        });
+        assert.equal(action.status, 0, action.stderr.trim());
+      }
+      async function assertDigest(secret) {
+        const expected = createHash('sha256').update(secret).digest('hex');
+        let result;
+        for (let attempt = 0; attempt < 20; attempt += 1) {
+          result = spawnSync(helper, ['--test-credential-digest', 'deepl'], { env, encoding: 'utf8', timeout: 4_000 });
+          if (result.stdout.trim() === expected) return;
+          await setTimeout(100);
+        }
+        assert.equal(result?.stdout.trim(), expected, 'The temporary Keychain did not receive the expected credential.');
+      }
+      const original = randomBytes(32).toString('hex');
+      const replacement = randomBytes(32).toString('hex');
+      await editCredential(original);
+      await assertDigest(original);
+      assert.equal((await credentialStatus()).configured, true);
+      assert.equal((await credentialStatus('openai')).configured, false);
+      await editCredential(replacement);
+      await assertDigest(replacement);
+      await editCredential('');
+      for (let attempt = 0; attempt < 15 && (await credentialStatus()).configured; attempt += 1) await setTimeout(100);
+      assert.equal((await credentialStatus()).configured, false);
+      await editCredential(original);
+      await assertDigest(original);
+      execFileSync('/usr/bin/security', ['lock-keychain', keychain]);
+      const locked = await credentialStatus();
+      assert.equal(locked.ok, false);
+      assert.match(locked.code, /^KEYCHAIN_(LOCKED|DENIED)$/);
     }
 
     register('uninstall');
@@ -105,6 +173,7 @@ test('隔离 Chrome 连接已注册 Mac 助手并识别注销后的断连', { ti
       try { process.kill(settingsProcess, 'SIGTERM'); } catch { /* Window already closed. */ }
     }
     await chrome?.close();
+    if (showWindow) spawnSync('/usr/bin/security', ['delete-keychain', keychain]);
     await rm(temporary, { recursive: true, force: true, maxRetries: 3 });
   }
 });

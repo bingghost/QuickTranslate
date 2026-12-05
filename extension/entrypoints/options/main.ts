@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import { detectSource, localAvailability, LocalTranslationError, translateLocally, type LanguagePair } from '../../translation/local';
 import { isSelectionTransfer, transferPrefix } from '../../translation/selection-transfer';
 import { getDefaults, httpOrigin, isSiteMode, languageNames, preferenceKey, readPreferences, selectors } from '../../translation/settings';
-import type { NativeReply } from '../../translation/native-helper';
+import type { NativeProvider, NativeReply } from '../../translation/native-helper';
 
 const form = document.querySelector<HTMLFormElement>('#local-translation')!;
 const fields = form.querySelector('fieldset')!;
@@ -14,14 +14,32 @@ const status = form.querySelector<HTMLParagraphElement>('#local-status')!;
 const progress = form.querySelector<HTMLProgressElement>('#local-progress')!;
 const result = form.querySelector<HTMLParagraphElement>('#local-result')!;
 const helperStatus = document.querySelector('#helper-status')!;
+const credentialStatus = document.querySelector<HTMLUListElement>('#credential-status')!;
+const officialProviders: Array<[NativeProvider, string]> = [['deepl', 'DeepL'], ['openai', 'OpenAI'], ['claude', 'Claude']];
+
+async function refreshCredentialStatus() {
+  const results = await Promise.all(officialProviders.map(async ([provider, label]) => {
+    const reply: NativeReply = await browser.runtime.sendMessage({ type: 'native:request', operation: 'credentialStatus', provider })
+      .catch(() => ({ ok: false, code: 'HELPER_UNAVAILABLE' }));
+    const item = document.createElement('li');
+    const status = reply?.ok ? (reply.configured ? '已配置' : '未配置')
+      : reply?.code === 'KEYCHAIN_LOCKED' ? '钥匙串已锁定' : '无法读取钥匙串状态';
+    item.textContent = `${label} · ${status}`;
+    return item;
+  }));
+  credentialStatus.replaceChildren(...results);
+  credentialStatus.hidden = false;
+}
 
 async function helperAction(operation: 'hello' | 'openSettings') {
   helperStatus.textContent = '正在连接 Mac 本机助手…';
+  credentialStatus.hidden = true;
   const reply: NativeReply = await browser.runtime.sendMessage({ type: 'native:request', operation })
     .catch(() => ({ ok: false, code: 'HELPER_UNAVAILABLE' }));
   if (reply?.ok) {
     helperStatus.textContent = operation === 'hello'
       ? `已连接 Mac 本机助手 ${reply.helperVersion ?? ''}。` : '打开助手的请求已发送。';
+    if (operation === 'hello') void refreshCredentialStatus();
   } else {
     helperStatus.textContent = reply?.code === 'HELPER_VERSION_MISMATCH' ? '助手与扩展版本不匹配，请更新助手。'
       : reply?.code === 'HELPER_UNAVAILABLE' ? '找不到本机助手，请先安装。'
