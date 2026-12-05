@@ -46,6 +46,17 @@
           <p data-example lang="zh"></p>
         </fieldset>
       </form>
+      <form data-provider="openai">
+        <fieldset disabled>
+          <legend>OpenAI</legend>
+          <label>官方模型 ID <input type="text" name="model" value="gpt-4.1-mini" maxlength="128" required></label>
+          <label><input type="checkbox" name="consent"> 使用 OpenAI 时允许发送选中文字或网页待译段落</label>
+          <button type="submit">保存</button>
+          <button type="button" data-test-provider>测试连接</button>
+          <p role="status"></p>
+          <p data-example lang="zh"></p>
+        </fieldset>
+      </form>
     </section>
     <p id="selection-notice" hidden></p>
     <form id="local-translation">

@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import type { NativePayload, NativeProvider } from './native-helper';
 
-export const activeOfficialProviders: readonly NativeProvider[] = ['deepl'];
+export const activeOfficialProviders: readonly NativeProvider[] = ['deepl', 'openai'];
 const prefix = 'official-provider:';
 
 export function liveOfficialProvider(value: unknown): value is NativeProvider {
@@ -46,6 +46,7 @@ export function providerError(code: unknown) {
     case 'RATE_LIMITED': return '服务限制请求频率，请稍后重试。';
     case 'INVALID_MODEL': return '服务不支持该模型，请检查模型 ID。';
     case 'INVALID_RESPONSE': return '服务返回的译文不完整或格式有误。';
+    case 'TRUNCATED_RESPONSE': return '服务的输出已截断，可以缩短待译文本后再试。';
     case 'INPUT_TOO_LARGE': return '文本超过当前服务的单次上限。';
     case 'UNSUPPORTED_LANGUAGE': return '所选服务不支持这组语言。';
     case 'TIMEOUT':

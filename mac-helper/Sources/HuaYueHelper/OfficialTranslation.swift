@@ -8,6 +8,7 @@ enum TranslationFailure: String, Error, Sendable {
     case quotaExceeded = "QUOTA_EXCEEDED"
     case rateLimited = "RATE_LIMITED"
     case invalidResponse = "INVALID_RESPONSE"
+    case truncated = "TRUNCATED_RESPONSE"
     case invalidModel = "INVALID_MODEL"
     case unavailable = "PROVIDER_UNAVAILABLE"
     case timeout = "TIMEOUT"
@@ -38,20 +39,31 @@ struct OfficialTranslation {
         switch input.provider {
         case .deepl:
             let request = try DeepLRequest.make(input, credential: credential)
-            let body = try await perform(request)
+            let body = try await perform(request, provider: input.provider)
             return try DeepLRequest.decode(body, count: input.texts.count)
+        case .openai:
+            let request = try OpenAIRequest.make(input, credential: credential)
+            let body = try await perform(request, provider: input.provider)
+            return try OpenAIRequest.decode(body, count: input.texts.count)
         default:
             throw TranslationFailure.invalidRequest
         }
     }
 
-    private func perform(_ request: URLRequest) async throws -> Data {
+    private func perform(_ request: URLRequest, provider: OfficialProvider) async throws -> Data {
         let data: Data
         let response: HTTPURLResponse
         do {
             (data, response) = try await transport(request)
         } catch let error as URLError {
             throw error.code == .timedOut ? TranslationFailure.timeout : TranslationFailure.network
+        }
+        if provider == .openai && [400, 404, 429].contains(response.statusCode) {
+            let decoded = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            let error = decoded?["error"] as? [String: Any]
+            let code = error?["code"] as? String
+            if code == "insufficient_quota" { throw TranslationFailure.quotaExceeded }
+            if response.statusCode == 404 || code == "model_not_found" { throw TranslationFailure.invalidModel }
         }
         switch response.statusCode {
         case 200..<300:
