@@ -11,6 +11,11 @@ enum NativeHost {
         let requestId: String
         let operation: String
         var provider: OfficialProvider?
+        var sourceLanguage: String?
+        var targetLanguage: String?
+        var texts: [String]?
+        var deepLPlan: String?
+        var model: String?
     }
 
     private struct Reply: Encodable {
@@ -21,13 +26,14 @@ enum NativeHost {
         var helperVersion: String?
         var operations: [String]?
         var configured: Bool?
+        var translations: [String]?
     }
 
     private enum FramingError: Error {
         case incompleteFrame, invalidLength, oversizedReply
     }
 
-    static func run(origin: String, input: FileHandle = .standardInput, output: FileHandle = .standardOutput) -> Int32 {
+    static func run(origin: String, input: FileHandle = .standardInput, output: FileHandle = .standardOutput) async -> Int32 {
         guard origin == allowedOrigin else { return 2 }
         var greeted = false
         do {
@@ -42,7 +48,7 @@ enum NativeHost {
                     try write(Reply(requestId: "", ok: false, code: "INVALID_REQUEST"), to: output)
                     continue
                 }
-                let reply = handle(request, greeted: &greeted)
+                let reply = await handle(request, greeted: &greeted)
                 try write(reply, to: output)
             }
             return 0
@@ -51,7 +57,7 @@ enum NativeHost {
         }
     }
 
-    private static func handle(_ request: Request, greeted: inout Bool) -> Reply {
+    private static func handle(_ request: Request, greeted: inout Bool) async -> Reply {
         guard request.version == protocolVersion else {
             return Reply(requestId: request.requestId, ok: false, code: "HELPER_VERSION_MISMATCH")
         }
@@ -60,7 +66,7 @@ enum NativeHost {
             return Reply(
                 requestId: request.requestId, ok: true,
                 helperVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0",
-                operations: ["hello", "openSettings", "credentialStatus"]
+                operations: ["hello", "openSettings", "credentialStatus", "translate", "testProvider"]
             )
         }
         guard greeted else { return Reply(requestId: request.requestId, ok: false, code: "HANDSHAKE_REQUIRED") }
@@ -75,6 +81,9 @@ enum NativeHost {
                 return Reply(requestId: request.requestId, ok: false, code: (error as? CredentialError)?.code ?? "KEYCHAIN_FAILED")
             }
         }
+        if request.operation == "translate" || request.operation == "testProvider" {
+            return await translate(request)
+        }
         guard request.operation == "openSettings" else {
             return Reply(requestId: request.requestId, ok: false, code: "UNKNOWN_OPERATION")
         }
@@ -83,6 +92,31 @@ enum NativeHost {
             return Reply(requestId: request.requestId, ok: true)
         } catch {
             return Reply(requestId: request.requestId, ok: false, code: "SETTINGS_OPEN_FAILED")
+        }
+    }
+
+    private static func translate(_ request: Request) async -> Reply {
+        guard let provider = request.provider else {
+            return Reply(requestId: request.requestId, ok: false, code: "INVALID_REQUEST")
+        }
+        let sample = request.operation == "testProvider"
+        let input = OfficialInput(
+            provider: provider,
+            sourceLanguage: sample ? "en" : request.sourceLanguage ?? "",
+            targetLanguage: sample ? "zh" : request.targetLanguage ?? "",
+            texts: sample ? ["This sentence checks the translation connection."] : request.texts ?? [],
+            model: request.model,
+            deepLPlan: request.deepLPlan
+        )
+        do {
+            guard let key = try CredentialStore.current().read(provider) else {
+                return Reply(requestId: request.requestId, ok: false, code: "KEY_MISSING")
+            }
+            let translations = try await OfficialTranslation().translate(input, key: key)
+            return Reply(requestId: request.requestId, ok: true, translations: translations)
+        } catch {
+            let code = (error as? TranslationFailure)?.rawValue ?? (error as? CredentialError)?.code ?? "PROVIDER_UNAVAILABLE"
+            return Reply(requestId: request.requestId, ok: false, code: code)
         }
     }
 

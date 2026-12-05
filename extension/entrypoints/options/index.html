@@ -29,6 +29,23 @@
       <button type="button" id="check-helper">检查助手连接</button>
       <p id="helper-status" role="status"></p>
       <ul id="credential-status" hidden></ul>
+      <form data-provider="deepl">
+        <fieldset disabled>
+          <legend>DeepL</legend>
+          <label>账号端点
+            <select name="deepLPlan">
+              <option value="auto">按密钥类型自动选择</option>
+              <option value="free">API Free</option>
+              <option value="standard">标准端点</option>
+            </select>
+          </label>
+          <label><input type="checkbox" name="consent"> 使用 DeepL 时允许发送选中文字或网页待译段落</label>
+          <button type="submit">保存</button>
+          <button type="button" data-test-provider>测试连接</button>
+          <p role="status"></p>
+          <p data-example lang="zh"></p>
+        </fieldset>
+      </form>
     </section>
     <p id="selection-notice" hidden></p>
     <form id="local-translation">
@@ -50,5 +67,6 @@
       <p id="local-result" aria-live="polite"></p>
     </form>
     <script type="module" src="./main.ts"></script>
+    <script type="module" src="./providers.ts"></script>
   </body>
 </html>

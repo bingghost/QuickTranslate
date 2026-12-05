@@ -2,7 +2,8 @@ import { browser } from 'wxt/browser';
 import { chromeLanguage, detectSource } from '../translation/local';
 import { displayBlock, findBlocks, restoreBlock, type PageBlock } from '../translation/page-content';
 import { originalState, type PageCommand, type PageMode, type PageState } from '../translation/page-state';
-import { defaultPreferences, engineNotice } from '../translation/settings';
+import { defaultPreferences, engineNotice, type Engine } from '../translation/settings';
+import { liveOfficialProvider, providerError } from '../translation/provider-settings';
 
 const runtime = globalThis as typeof globalThis & { huayuePageInstalled?: boolean };
 const batchSize = 8;
@@ -71,6 +72,7 @@ class PageJob {
   private scheduledScan?: number;
   private sourceLanguage?: string;
   private targetLanguage = defaultPreferences.targetLanguage;
+  private engine: Engine = defaultPreferences.engine;
   private disposed = false;
   private paused = false;
   private error?: string;
@@ -93,7 +95,8 @@ class PageJob {
       const preferences = await browser.runtime.sendMessage({ type: 'translation:preferences' }) ?? defaultPreferences;
       if (!this.current()) return;
       this.targetLanguage = preferences.targetLanguage;
-      const notice = engineNotice(preferences.engine, true);
+      this.engine = preferences.engine;
+      const notice = liveOfficialProvider(this.engine) ? undefined : engineNotice(this.engine, true);
       if (notice) {
         this.state = { ...this.state, phase: 'failed', error: notice };
         this.onState(this.state);
@@ -217,12 +220,16 @@ class PageJob {
     this.inFlight.set(requestId, texts);
     try {
       const response = await browser.runtime.sendMessage({
-        type: 'local:translate', requestId, pair: { sourceLanguage, targetLanguage: this.targetLanguage }, texts,
+        type: 'translation:run', requestId, engine: this.engine, wholePage: true,
+        pair: { sourceLanguage, targetLanguage: this.targetLanguage }, texts,
       });
       if (!this.current()) return;
       if (!response?.ok || !Array.isArray(response.translations) || response.translations.length !== texts.length) {
-        this.waitForModel ||= response?.code === 'MODEL_NOT_READY';
-        this.fail(texts, this.waitForModel ? '请先在设置页准备语言包，再重试。' : undefined);
+        const blocked = ['MODEL_NOT_READY', 'PROVIDER_CONSENT_REQUIRED', 'KEY_MISSING', 'AUTH_FAILED', 'QUOTA_EXCEEDED', 'RATE_LIMITED']
+          .includes(response?.code);
+        this.waitForModel ||= blocked;
+        this.fail(texts, response?.code === 'MODEL_NOT_READY' ? '请先在设置页准备语言包，再重试。'
+          : liveOfficialProvider(this.engine) ? providerError(response?.code) : undefined);
         return;
       }
       for (const [index, input] of texts.entries()) {

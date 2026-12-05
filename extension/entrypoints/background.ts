@@ -5,6 +5,7 @@ import { originalState, type PageCommand } from '../translation/page-state';
 import { getPreferences, httpOrigin, isSiteMode, sitePrefix, type SiteMode } from '../translation/settings';
 import { getSiteMode, syncSites } from '../translation/site-access';
 import { nativeRequest } from '../translation/native-helper';
+import { allowedProvider, liveOfficialProvider } from '../translation/provider-settings';
 
 const selectionMenu = 'translate-selection';
 const pageMenu = 'translate-page';
@@ -43,8 +44,17 @@ export default defineBackground(() => {
     if (sender.id !== browser.runtime.id) return;
     if (message?.type === 'native:request' && sender.url?.startsWith(browser.runtime.getURL('/'))
       && (message.operation === 'hello' || message.operation === 'openSettings'
-        || (message.operation === 'credentialStatus' && ['deepl', 'openai', 'claude'].includes(message.provider)))) {
-      void nativeRequest(message.operation, message.provider).then(respond, () => respond({ ok: false, code: 'HELPER_UNAVAILABLE' }));
+        || (message.operation === 'credentialStatus' && ['deepl', 'openai', 'claude'].includes(message.provider))
+        || (message.operation === 'testProvider' && liveOfficialProvider(message.provider)))) {
+      const operation = message.operation;
+      const provider = message.provider;
+      void Promise.resolve().then(async () => {
+        if (operation === 'testProvider') {
+          const payload = await allowedProvider(provider);
+          return payload ? nativeRequest(operation, payload) : { ok: false, code: 'PROVIDER_CONSENT_REQUIRED' };
+        }
+        return nativeRequest(operation, { provider });
+      }).then(respond, () => respond({ ok: false, code: 'HELPER_UNAVAILABLE' }));
       return true;
     }
     if (message?.type === 'translation:preferences') {
@@ -74,8 +84,9 @@ export default defineBackground(() => {
       respond(true);
       return;
     }
-    if (message?.type !== 'local:translate') return;
+    if (message?.type !== 'local:translate' && message?.type !== 'translation:run') return;
     const { pair, texts } = message as { pair?: LanguagePair; texts?: string[] };
+    const engine = message.type === 'local:translate' ? 'local' : message.engine;
     if (!pair || typeof pair.sourceLanguage !== 'string' || typeof pair.targetLanguage !== 'string'
       || !Array.isArray(texts) || texts.length === 0 || texts.length > 32
       || !texts.every((text) => typeof text === 'string' && text.length <= 4_000)) {
@@ -89,8 +100,19 @@ export default defineBackground(() => {
     }
     const controller = key ? new AbortController() : undefined;
     if (key && controller) translations.set(key, controller);
-    void translateLocally(pair, texts, { signal: controller?.signal, partial: Boolean(key) }).then(
-      (translations) => respond({ ok: true, translations }),
+    void Promise.resolve().then(async () => {
+      if (engine === 'local') {
+        const translations = await translateLocally(pair, texts, { signal: controller?.signal, partial: Boolean(key) });
+        return { ok: true, translations };
+      }
+      if (liveOfficialProvider(engine)) {
+        const payload = await allowedProvider(engine);
+        return payload ? nativeRequest('translate', { ...payload, ...pair, texts }, controller?.signal)
+          : { ok: false, code: 'PROVIDER_CONSENT_REQUIRED' };
+      }
+      return { ok: false, code: 'PROVIDER_UNAVAILABLE' };
+    }).then(
+      respond,
       (error: unknown) => respond({
         ok: false,
         code: controller?.signal.aborted ? 'CANCELLED' : error instanceof LocalTranslationError ? error.code : 'LOCAL_FAILED',

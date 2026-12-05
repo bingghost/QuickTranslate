@@ -6,5 +6,6 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .executableTarget(name: "HuaYueHelper"),
+        .testTarget(name: "HuaYueHelperTests", dependencies: ["HuaYueHelper"]),
     ]
 )

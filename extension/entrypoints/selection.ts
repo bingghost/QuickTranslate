@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { chromeLanguage, detectSource } from '../translation/local';
 import type { SelectionTransfer } from '../translation/selection-transfer';
 import { defaultPreferences, engineNames, engineNotice, sitePrefix, type SiteMode } from '../translation/settings';
+import { liveOfficialProvider, providerError } from '../translation/provider-settings';
 
 const runtime = globalThis as typeof globalThis & { huayueSelectionInstalled?: boolean };
 
@@ -153,7 +154,8 @@ function showCard(text: string) {
       const preferences = await browser.runtime.sendMessage({ type: 'translation:preferences' }) ?? defaultPreferences;
       if (revision !== current) return;
       root.querySelector('strong')!.textContent = engineNames[preferences.engine as keyof typeof engineNames];
-      const notice = engineNotice(preferences.engine, false);
+      const official = liveOfficialProvider(preferences.engine);
+      const notice = official ? undefined : engineNotice(preferences.engine, false);
       if (notice) {
         result.textContent = notice;
         settings.hidden = false;
@@ -171,7 +173,7 @@ function showCard(text: string) {
         return;
       }
       const response = await browser.runtime.sendMessage({
-        type: 'local:translate', pair: { sourceLanguage, targetLanguage }, texts: [text],
+        type: 'translation:run', engine: preferences.engine, pair: { sourceLanguage, targetLanguage }, texts: [text],
       });
       if (revision !== current) return;
       if (response?.ok && typeof response.translations?.[0] === 'string') {
@@ -188,7 +190,9 @@ function showCard(text: string) {
         retry.hidden = false;
         return;
       }
-      result.textContent = response?.code === 'UNSUPPORTED_LANGUAGE' ? '本机翻译不支持这组语言。' : '翻译失败，请重试。';
+      result.textContent = official ? providerError(response?.code)
+        : response?.code === 'UNSUPPORTED_LANGUAGE' ? '本机翻译不支持这组语言。' : '翻译失败，请重试。';
+      settings.hidden = !official;
       retry.hidden = false;
     } catch {
       if (revision === current) {
