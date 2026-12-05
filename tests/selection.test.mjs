@@ -215,7 +215,9 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
         <div id="paragraphs" style="white-space:pre-wrap"><span>The opening paragraph of a post.
 
 The closing paragraph
-of the same post.</span></div>
+of the same post.
+
+example.com/sample/path</span></div>
         <div style="height:24px"><h2 id="bar" style="margin:0;font-size:16px;line-height:24px">Post</h2></div>
         <noscript><p>Enable scripts to read this sample page.</p></noscript>
         <div style="height:3500px"></div>
@@ -233,7 +235,7 @@ of the same post.</span></div>
       'Visible text should be translated before very distant text.',
     ]);
     assert.equal(await page.$eval('#paragraphs > [data-huayue-translation]', (line) => line.textContent),
-      '第二句话跨行继续。\n\n第二句话跨行继续。');
+      '第二句话跨行继续。\n\n第二句话跨行继续。\n\nexample.com/sample/path');
     assert.equal(await page.$('#label [data-huayue-translation]'), null);
     assert.equal(await page.$eval('#bar [data-huayue-translation]', (line) => getComputedStyle(line).display), 'inline');
     assert.equal(await page.$eval('#post > [data-huayue-translation]', (line) => getComputedStyle(line).display), 'block');

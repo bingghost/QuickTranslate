@@ -5,7 +5,8 @@ export const paragraphBreak = '\n\n';
 export type PageBlock = {
   element: HTMLElement;
   text: string;
-  // Paragraphs of the block, each cut into pieces short enough to send. `parts` is all the pieces.
+  // Paragraphs of the block, each cut into pieces short enough to send. `parts` is the pieces
+  // to translate. A piece without words, such as a bare link, is shown as it is.
   paragraphs: string[][];
   parts: string[];
   singleText?: Text;
@@ -38,10 +39,14 @@ const prose = 'h1,h2,h3,h4,h5,h6,p,li,blockquote,dd,dt,figcaption,th,td';
 
 // Outside prose tags a block needs to read like a sentence. Counters, dates, handles,
 // tags, tickers and bare links are interface labels that a translation only clutters.
+function words(text: string) {
+  return text.split(/\s+/).filter((word) => /\p{L}/u.test(word) && !/^[#@$]|^\S+\.\S+\/|:\/\//.test(word));
+}
+
 function worthTranslating(element: HTMLElement, text: string) {
-  const words = text.split(/\s+/).filter((word) => /\p{L}/u.test(word) && !/^[#@$]|^\S+\.\S+\/|:\/\//.test(word));
-  if (!words.length) return false;
-  return element.matches(prose) || words.length >= 3 || /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{sc=Thai}]{6}/u.test(text);
+  const count = words(text).length;
+  if (!count) return false;
+  return element.matches(prose) || count >= 3 || /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\p{sc=Thai}]{6}/u.test(text);
 }
 
 function available(element: HTMLElement) {
@@ -109,7 +114,8 @@ export function findBlocks(previous = new Map<HTMLElement, PageBlock>()): PageBl
     if (old?.text === text && old.singleText === singleText
       && (!singleText || singleText.data === (old.applied ?? old.original))) return [old];
     const paragraphs = text.split(paragraphBreak).map(splitText);
-    return [{ element, text, paragraphs, parts: paragraphs.flat(), singleText, original: singleText?.data }];
+    const parts = paragraphs.flat().filter((piece) => words(piece).length);
+    return [{ element, text, paragraphs, parts, singleText, original: singleText?.data }];
   });
 }
 

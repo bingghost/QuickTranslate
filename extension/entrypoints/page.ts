@@ -278,7 +278,7 @@ class PageJob {
       if (block.parts.every((part) => this.cache.has(part))) {
         completed += 1;
         const joint = /^zh|^ja/.test(this.targetLanguage) ? '' : ' ';
-        const translation = block.paragraphs.map((pieces) => pieces.map((piece) => this.cache.get(piece)).join(joint))
+        const translation = block.paragraphs.map((pieces) => pieces.map((piece) => this.cache.get(piece) ?? piece).join(joint))
           .join(paragraphBreak);
         const applied = block.applied !== undefined && block.singleText?.data === block.applied;
         if (translation !== block.translation || (translation !== block.text && !applied && !block.line?.isConnected)) {
