@@ -1,16 +1,28 @@
 import { browser } from 'wxt/browser';
 import { translateLocally, LocalTranslationError, type LanguagePair } from '../translation/local';
 import { isSelectionTransfer, transferPrefix, type SelectionTransfer } from '../translation/selection-transfer';
+import { originalState, type PageCommand } from '../translation/page-state';
 
 const selectionMenu = 'translate-selection';
+const pageMenu = 'translate-page';
 
 export default defineBackground(() => {
   browser.runtime.onInstalled.addListener(() => {
     browser.contextMenus.create({ id: selectionMenu, title: '翻译选中文字', contexts: ['selection'] });
+    browser.contextMenus.create({
+      id: pageMenu, title: '翻译此页', contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'],
+    });
   });
 
   browser.contextMenus.onClicked.addListener((info, tab) => {
-    if (info.menuItemId !== selectionMenu || !tab?.id || !info.selectionText?.trim()) return;
+    if (!tab?.id) return;
+    if (info.menuItemId === pageMenu) {
+      void pageCommand(tab.id, { type: 'page:start' }).then((state) => {
+        if (state.error === restrictedPage) return browser.runtime.openOptionsPage();
+      }).catch(() => {});
+      return;
+    }
+    if (info.menuItemId !== selectionMenu || !info.selectionText?.trim()) return;
     const text = info.selectionText.trim().slice(0, 4_000);
     void showSelection(tab.id, (info.pageUrl ?? tab.url ?? ''), info.frameId ?? 0, text)
       .catch(() => showInSettings({ text, reason: 'restricted' }))
@@ -19,6 +31,11 @@ export default defineBackground(() => {
 
   browser.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== browser.runtime.id) return;
+    if (message?.type === 'page:control' && sender.url?.startsWith(browser.runtime.getURL('/'))
+      && Number.isInteger(message.tabId) && isPageCommand(message.command)) {
+      void pageCommand(message.tabId, message.command).then(respond);
+      return true;
+    }
     if (message?.type === 'selection:settings' && sender.tab?.id && isSelectionTransfer(message.transfer)) {
       void showInSettings(message.transfer).then(() => respond(true), () => respond(false));
       return true;
@@ -47,11 +64,30 @@ async function showSelection(tabId: number, url: string, frameId: number, text: 
     await showInSettings({ text, reason: 'restricted' });
     return;
   }
-  const [frame] = await browser.scripting.executeScript({
-    target: { tabId }, files: ['/selection.js'],
-  });
+  await sendToDocument(tabId, '/selection.js', { type: 'selection:show', text });
+}
+
+async function sendToDocument(tabId: number, file: '/selection.js' | '/page.js', message: unknown) {
+  const [frame] = await browser.scripting.executeScript({ target: { tabId }, files: [file] });
   if (!frame?.documentId) throw new Error('No active document.');
-  await browser.tabs.sendMessage(tabId, { type: 'selection:show', text }, { documentId: frame.documentId });
+  return browser.tabs.sendMessage(tabId, message, { documentId: frame.documentId });
+}
+
+const restrictedPage = '当前页面限制扩展访问，试试普通网页或划词试译。';
+
+function isPageCommand(command: unknown): command is PageCommand {
+  if (!command || typeof command !== 'object' || !('type' in command)) return false;
+  return command.type === 'page:start' || command.type === 'page:status' || command.type === 'page:restore'
+    || (command.type === 'page:mode' && 'mode' in command && ['bilingual', 'translation'].includes(String(command.mode)));
+}
+
+async function pageCommand(tabId: number, command: PageCommand) {
+  try {
+    if (command.type === 'page:start') return await sendToDocument(tabId, '/page.js', command);
+    return await browser.tabs.sendMessage(tabId, command, { frameId: 0 });
+  } catch {
+    return command.type === 'page:start' ? { ...originalState, phase: 'failed', error: restrictedPage } : originalState;
+  }
 }
 
 async function showInSettings(transfer: SelectionTransfer) {

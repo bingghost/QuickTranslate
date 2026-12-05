@@ -112,6 +112,13 @@ test('Chrome 右键处理器递交选区并处理迟到译文和受限页面', {
     assert.equal(await options.$eval('#source-text', (node) => node.value), 'Restricted sample');
     assert.match(await options.$eval('#selection-notice', (node) => node.textContent), /限制/);
     assert.equal(new URL(options.url()).hash, '');
+
+    await worker.evaluate(async (url) => {
+      const [tab] = await chrome.tabs.query({ url });
+      globalThis.testMenuClick({ menuItemId: 'translate-page', pageUrl: url }, tab);
+    }, url);
+    await page.waitForSelector('#sentence [data-huayue-translation]');
+    assert.equal(await page.$eval('#sentence [data-huayue-translation]', (node) => node.textContent), '第二句话跨行继续。');
   } finally {
     await chrome?.close();
     server.close();

@@ -6,6 +6,15 @@
   </head>
   <body>
     <h1>划阅</h1>
+    <button id="translate-page" type="button">翻译此页</button>
+    <label>页面显示
+      <select id="page-mode" disabled>
+        <option value="bilingual">双语对照</option>
+        <option value="translation">仅译文</option>
+      </select>
+    </label>
+    <button id="restore-page" type="button" disabled>恢复原文</button>
+    <p id="page-status" role="status"></p>
     <button id="open-settings" type="button">设置</button>
     <script type="module" src="./main.ts"></script>
   </body>
