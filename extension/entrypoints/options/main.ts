@@ -1,4 +1,6 @@
+import { browser } from 'wxt/browser';
 import { detectSource, localAvailability, LocalTranslationError, translateLocally, type LanguagePair } from '../../translation/local';
+import { isSelectionTransfer, transferPrefix } from '../../translation/selection-transfer';
 
 const form = document.querySelector<HTMLFormElement>('#local-translation')!;
 const fields = form.querySelector('fieldset')!;
@@ -90,4 +92,31 @@ form.addEventListener('submit', async (event) => {
   }
 });
 
-void refreshAvailability();
+async function initialize() {
+  const token = location.hash.slice(1);
+  if (/^[a-f0-9-]{36}$/.test(token)) {
+    history.replaceState(null, '', location.pathname);
+    const key = transferPrefix + token;
+    const saved = (await browser.storage.session.get(key))[key];
+    await browser.storage.session.remove(key);
+    if (isSelectionTransfer(saved)) {
+      const notice = document.querySelector<HTMLParagraphElement>('#selection-notice')!;
+      notice.hidden = false;
+      notice.textContent = saved.reason === 'restricted'
+        ? '当前页面限制扩展插入卡片，已将选区带到这里。'
+        : '已将刚才选中的文本带到这里。';
+      text.value = saved.text;
+      if (saved.sourceLanguage) {
+        if (![...source.options].some((option) => option.value === saved.sourceLanguage)) {
+          source.add(new Option(saved.sourceLanguage, saved.sourceLanguage));
+        }
+        source.value = saved.sourceLanguage;
+      }
+      if (saved.targetLanguage && [...target.options].some((option) => option.value === saved.targetLanguage)) {
+        target.value = saved.targetLanguage;
+      }
+    }
+  }
+}
+
+void initialize().catch(() => {}).finally(refreshAvailability);

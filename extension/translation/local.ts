@@ -28,7 +28,9 @@ function platformTranslator() {
 }
 
 export async function detectSource(text: string): Promise<string | undefined> {
-  const result = await browser.i18n.detectLanguage(text.trim().slice(0, 2_000));
+  const sample = text.trim().slice(0, 2_000);
+  if (!sample) return undefined;
+  const result = await browser.i18n.detectLanguage(sample);
   const candidate = result.languages[0];
   if (!result.isReliable || !candidate || candidate.percentage < 70 || candidate.language === 'und') {
     return undefined;
@@ -36,8 +38,13 @@ export async function detectSource(text: string): Promise<string | undefined> {
   return chromeLanguage(candidate.language);
 }
 
-function chromeLanguage(language: string) {
-  const locale = new Intl.Locale(language);
+export function chromeLanguage(language: string): string | undefined {
+  let locale: Intl.Locale;
+  try {
+    locale = new Intl.Locale(language);
+  } catch {
+    return undefined;
+  }
   if (locale.language === 'zh') {
     return locale.script === 'Hant' || ['TW', 'HK', 'MO'].includes(locale.region ?? '') ? 'zh-Hant' : 'zh';
   }

@@ -16,6 +16,7 @@ export default defineConfig({
     name,
     version,
     description: '划词与网页翻译',
+    permissions: ['activeTab', 'contextMenus', 'scripting', 'storage'],
     key: developmentKey,
   },
 });
