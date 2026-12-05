@@ -4,6 +4,7 @@ import { isSelectionTransfer, transferPrefix, type SelectionTransfer } from '../
 import { originalState, type PageCommand } from '../translation/page-state';
 import { getPreferences, httpOrigin, isSiteMode, sitePrefix, type SiteMode } from '../translation/settings';
 import { getSiteMode, syncSites } from '../translation/site-access';
+import { nativeRequest } from '../translation/native-helper';
 
 const selectionMenu = 'translate-selection';
 const pageMenu = 'translate-page';
@@ -40,6 +41,11 @@ export default defineBackground(() => {
 
   browser.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== browser.runtime.id) return;
+    if (message?.type === 'native:request' && sender.url?.startsWith(browser.runtime.getURL('/'))
+      && (message.operation === 'hello' || message.operation === 'openSettings')) {
+      void nativeRequest(message.operation).then(respond, () => respond({ ok: false, code: 'HELPER_UNAVAILABLE' }));
+      return true;
+    }
     if (message?.type === 'translation:preferences') {
       void getPreferences(sender.tab?.id).then(respond, () => respond(undefined));
       return true;

@@ -25,6 +25,7 @@
 | `npm run check:local` | 用新 Chrome 配置真实下载英中语言包，实测整页翻译和显示模式，再阻断网络并重启，实测后台翻译新句。首次下载需要联网 |
 | `npm run check:site` | 用临时扩展副本及预授予的本地站点权限，复验站点隔离、重启保存和注销自动注入 |
 | `npm run check:site:prompt` | 用原始扩展和可见临时 Chrome 配置复验原生可选权限。如 Chrome 弹出权限窗口，选择允许测试站点 |
+| `npm run check:native:window` | 以临时 Chrome 配置注册并握手，验证 Mac 助手能打开原生设置窗，结束后注销测试注册 |
 | `npm run build` | 生成可加载目录 `extension/.output/chrome-mv3/` |
 | `npm run zip` | 构建并生成带版本号的扩展 ZIP，位于 `extension/.output/` |
 | `npm run build:swift` | 构建 Mac 助手工程。直接试跑当前骨架用 `swift run --package-path mac-helper` |
@@ -33,6 +34,8 @@
 
 Chrome 冒烟检查使用 Puppeteer 在临时配置中安装产物并检查实际工具栏操作，断开后清理临时浏览器配置。默认开发和本机构建使用扩展 ID `mbdmafljahihjiniobcpdccfjkodikjm`，由配置中的公钥保持稳定。开发版和本机构建版属于同一扩展 ID，在同一 Chrome 配置中切换时重新加载对应目录即可。商店发布时另外核对分发 ID。
 
+开发时可用 `node scripts/native-host.mjs install --helper "$(swift build --package-path mac-helper --show-bin-path)/HuaYueHelper"` 注册已经构建好的 Mac 助手。用同样的参数将 `install` 改为 `uninstall` 可以注销。测试可用 `--chrome-dir` 指定隔离的 Chrome 数据目录。
+
 ## 查定义和引用
 
 终端命令 `npm run nav -- <def|refs> <文件> <行> <列>`。输入相对项目根目录的路径和从 1 开始的行、列，列按 UTF-16 计算。输出是 `文件:行:列`，定位到符号后可继续查调用。TypeScript 使用项目的编译器语言服务实时解析，Swift 使用 Xcode 自带的 SourceKit-LSP，并等待项目索引准备好。
@@ -40,7 +43,7 @@ Chrome 冒烟检查使用 Puppeteer 在临时配置中安装产物并检查实�
 ```sh
 npm run nav -- def extension/wxt.config.ts 2 10
 npm run nav -- refs extension/product.ts 3 15
-npm run nav -- def mac-helper/Sources/HuaYueHelper/main.swift 1 18
+npm run nav -- def mac-helper/Sources/HuaYueHelper/main.swift 10 23
 npm run nav -- refs mac-helper/Sources/HuaYueHelper/Bootstrap.swift 2 18
 ```
 

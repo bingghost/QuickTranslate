@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import { detectSource, localAvailability, LocalTranslationError, translateLocally, type LanguagePair } from '../../translation/local';
 import { isSelectionTransfer, transferPrefix } from '../../translation/selection-transfer';
 import { getDefaults, httpOrigin, isSiteMode, languageNames, preferenceKey, readPreferences, selectors } from '../../translation/settings';
+import type { NativeReply } from '../../translation/native-helper';
 
 const form = document.querySelector<HTMLFormElement>('#local-translation')!;
 const fields = form.querySelector('fieldset')!;
@@ -12,6 +13,24 @@ const submit = form.querySelector<HTMLButtonElement>('#local-submit')!;
 const status = form.querySelector<HTMLParagraphElement>('#local-status')!;
 const progress = form.querySelector<HTMLProgressElement>('#local-progress')!;
 const result = form.querySelector<HTMLParagraphElement>('#local-result')!;
+const helperStatus = document.querySelector('#helper-status')!;
+
+async function helperAction(operation: 'hello' | 'openSettings') {
+  helperStatus.textContent = '正在连接 Mac 本机助手…';
+  const reply: NativeReply = await browser.runtime.sendMessage({ type: 'native:request', operation })
+    .catch(() => ({ ok: false, code: 'HELPER_UNAVAILABLE' }));
+  if (reply?.ok) {
+    helperStatus.textContent = operation === 'hello'
+      ? `已连接 Mac 本机助手 ${reply.helperVersion ?? ''}。` : '打开助手的请求已发送。';
+  } else {
+    helperStatus.textContent = reply?.code === 'HELPER_VERSION_MISMATCH' ? '助手与扩展版本不匹配，请更新助手。'
+      : reply?.code === 'HELPER_UNAVAILABLE' ? '找不到本机助手，请先安装。'
+        : '助手连接中断，请重试。';
+  }
+}
+
+document.querySelector('#open-helper')!.addEventListener('click', () => { void helperAction('openSettings'); });
+document.querySelector('#check-helper')!.addEventListener('click', () => { void helperAction('hello'); });
 
 for (const [code, label] of Object.entries(languageNames)) {
   source.add(new Option(label, code));

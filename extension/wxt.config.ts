@@ -16,7 +16,7 @@ export default defineConfig({
     name,
     version,
     description: '划词与网页翻译',
-    permissions: ['activeTab', 'contextMenus', 'scripting', 'storage'],
+    permissions: ['activeTab', 'contextMenus', 'scripting', 'storage', 'nativeMessaging'],
     optional_host_permissions: ['http://*/*', 'https://*/*'],
     key: developmentKey,
   },

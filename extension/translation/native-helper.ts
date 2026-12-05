@@ -1,0 +1,63 @@
+import { browser } from 'wxt/browser';
+
+const hostName = 'com.huayue.translate';
+const version = 1;
+
+export type NativeReply = {
+  version?: number;
+  requestId?: string;
+  ok: boolean;
+  code?: string;
+  helperVersion?: string;
+  operations?: string[];
+};
+
+export async function nativeRequest(operation: 'hello' | 'openSettings'): Promise<NativeReply> {
+  let port: ReturnType<typeof browser.runtime.connectNative>;
+  try {
+    port = browser.runtime.connectNative(hostName);
+  } catch {
+    return { ok: false, code: 'HELPER_UNAVAILABLE' };
+  }
+  return new Promise((resolve) => {
+    let current = '';
+    let handshake = true;
+    let settled = false;
+    const deadline = setTimeout(() => finish({ ok: false, code: 'HELPER_TIMEOUT' }), 5_000);
+
+    function finish(reply: NativeReply) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadline);
+      try { port.disconnect(); } catch { /* Port already disconnected. */ }
+      resolve(reply);
+    }
+
+    function send(next: string) {
+      current = crypto.randomUUID();
+      try {
+        port.postMessage({ version, requestId: current, operation: next });
+      } catch {
+        finish({ ok: false, code: 'HELPER_DISCONNECTED' });
+      }
+    }
+
+    port.onMessage.addListener((reply: NativeReply) => {
+      if (!reply || reply.requestId !== current) return;
+      if (reply.version !== version) {
+        finish({ ok: false, code: 'HELPER_VERSION_MISMATCH' });
+      } else if (handshake && reply.ok && operation !== 'hello') {
+        handshake = false;
+        send(operation);
+      } else {
+        finish(reply);
+      }
+    });
+    port.onDisconnect.addListener(() => {
+      const detail = (browser.runtime.lastError?.message ?? '').toLowerCase();
+      const missing = detail.includes('not found') || detail.includes('not registered') || detail.includes('forbidden');
+      finish({ ok: false, code: missing ? 'HELPER_UNAVAILABLE' : 'HELPER_DISCONNECTED' });
+    });
+    send('hello');
+  });
+}
