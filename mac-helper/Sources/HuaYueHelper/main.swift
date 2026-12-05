@@ -32,6 +32,8 @@ if let operation = CommandLine.arguments.dropFirst().first {
     } else {
         exit(await NativeHost.run(origin: operation))
     }
+} else if Bundle.main.bundleURL.pathExtension == "app" {
+    SettingsWindow.run()
 } else {
     print(Bootstrap.versionText())
 }

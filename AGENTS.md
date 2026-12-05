@@ -8,7 +8,7 @@
 | --- | --- |
 | `extension/` | Chrome Manifest V3 扩展，使用 WXT 和 TypeScript。入口在 `entrypoints/` |
 | `mac-helper/` | Swift Package Manager 工程，使用 Xcode 选中的 Swift 工具链 |
-| `tests/` | 本项目的自动检查。网页验收样例后续放 `tests/fixtures/` |
+| `tests/` | 本项目的自动检查和 `tests/fixtures/` 网页验收样例 |
 | `scripts/` | 开发工具命令 |
 | `doc/` | 产品、技术、开发计划和验收证据 |
 | `opensource/` | 本机调研参考，Git 忽略，也应排除于扩展产物 |
@@ -21,7 +21,8 @@
 | --- | --- |
 | `npm ci` | 按锁文件安装依赖并生成 WXT 类型 |
 | `npm run dev` | 监听源码并生成开发版。在 `chrome://extensions` 开启开发者模式，点「加载已解压的扩展程序」，选 `extension/.output/chrome-mv3-dev/`。结束监听按 Ctrl+C |
-| `npm run check` | 一键跑完当前所有检查，包括 TypeScript 类型检查、MV3 生产构建、Swift 编译、隔离 Chrome 实装及两种语言的跨文件导航测试 |
+| `npm run check` | 一键跑完日常检查，包括 TypeScript、MV3 生产构建、Swift 编译及测试、隔离 Chrome 实装及两种语言的跨文件导航测试 |
+| `npm run check:all` | 一键跑全部自动检查，含日常检查、公开网页和离线回归、隔离钥匙串、真实 MyMemory、发布包构建和实装。需要联网，运行期间会打开测试助手窗口 |
 | `npm run check:local` | 用新 Chrome 配置真实下载英中语言包，实测整页翻译和显示模式，再阻断网络并重启，实测后台翻译新句。首次下载需要联网 |
 | `npm run check:regression` | 先跑 `npm run check`，再用新 Chrome 配置实测 NASA 新闻和 MDN 文档、停止并重启后台，以及断网翻译。需要联网下载本机语言包和访问两张公开网页 |
 | `npm run check:site` | 用临时扩展副本及预授予的本地站点权限，复验站点隔离、重启保存和注销自动注入 |
@@ -30,7 +31,9 @@
 | `npm run check:mymemory` | 用隔离扩展发送固定样句到真实 MyMemory，复验短句响应和整页限制 |
 | `npm run build` | 生成可加载目录 `extension/.output/chrome-mv3/` |
 | `npm run zip` | 构建并生成带版本号的扩展 ZIP，位于 `extension/.output/` |
-| `npm run build:swift` | 构建 Mac 助手工程。直接试跑当前骨架用 `swift run --package-path mac-helper` |
+| `npm run build:swift` | 构建 Mac 助手工程。开发时可用 `swift run --package-path mac-helper HuaYueHelper --settings` 打开设置窗口 |
+| `npm run release:build` | 将扩展和带安装、卸载命令的 Mac 助手打包，输出到 `release/<版本>/`，并生成 `SHA256SUMS` |
+| `npm run release:check` | 校验并实装已构建的两个 ZIP，走通本机翻译、助手窗口、重装和卸载。需要联网准备语言包 |
 | `npm test` | 仅运行测试，Chrome 用例读取已有的生产构建产物。平时优先用 `npm run check` |
 | `git status --short --branch` | 查看本地分支和文件变动。项目初始分支为 `main` |
 
@@ -45,7 +48,7 @@ Chrome 冒烟检查使用 Puppeteer 在临时配置中安装产物并检查实�
 ```sh
 npm run nav -- def extension/wxt.config.ts 2 10
 npm run nav -- refs extension/product.ts 3 15
-npm run nav -- def mac-helper/Sources/HuaYueHelper/main.swift 36 23
+npm run nav -- def mac-helper/Sources/HuaYueHelper/main.swift 38 23
 npm run nav -- refs mac-helper/Sources/HuaYueHelper/Bootstrap.swift 2 18
 ```
 

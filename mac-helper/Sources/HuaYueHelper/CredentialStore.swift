@@ -41,15 +41,18 @@ struct CredentialStore {
         return CredentialStore(keychain: nil)
     }
 
-    func read(_ provider: OfficialProvider, interactive: Bool = false) throws -> Data? {
+    func read(_ provider: OfficialProvider) throws -> Data? {
+        var keychainStatus: SecKeychainStatus = 0
+        try Self.check(SecKeychainGetStatus(keychain, &keychainStatus))
+        guard keychainStatus & SecKeychainStatus(kSecUnlockStateStatus) != 0 else {
+            throw CredentialError(status: errSecInteractionNotAllowed)
+        }
         var query = matching(provider)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        if !interactive {
-            // The file-based macOS keychain may ignore LAContext. This flag
-            // prevents a native-messaging process from waiting on a system prompt.
-            query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
-        }
+        // The file-based keychain can ignore LAContext. Keep the compatibility
+        // flag for ACL failures or a lock between the status check and the read.
+        query[kSecUseAuthenticationUI as String] = kSecUseAuthenticationUIFail
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &item)
         if status == errSecItemNotFound { return nil }

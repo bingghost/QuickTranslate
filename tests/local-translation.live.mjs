@@ -6,10 +6,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { launch } from 'puppeteer-core';
+import { prepareRelease } from './release-fixture.mjs';
 
 const pair = { sourceLanguage: 'en', targetLanguage: 'zh' };
 const output = resolve('extension/.output/chrome-mv3');
 const publicRegression = process.env.HUAYUE_PUBLIC_REGRESSION === '1';
+const releaseTest = process.env.HUAYUE_RELEASE_TEST === '1';
 const publicPages = [
   ['NASA 新闻', 'https://science.nasa.gov/blogs/europa-clipper/2026/12/03/nasas-europa-clipper-successfully-completes-earth-gravity-assist/'],
   ['MDN 技术文档', 'https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API'],
@@ -23,7 +25,7 @@ async function openPopup(chrome, id, page) {
   return (await popupTarget).asPage();
 }
 
-async function checkWholePage(chrome, id) {
+async function checkWholePage(chrome, id, options) {
   const html = await readFile(new URL('./fixtures/reading.html', import.meta.url), 'utf8');
   const server = createServer((_, response) => {
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(html);
@@ -50,6 +52,24 @@ async function checkWholePage(chrome, id) {
     await popup.click('#restore-page');
     await page.waitForFunction((original) =>
       document.querySelector('#plain').textContent === original && !document.querySelector('[data-huayue-translation]'), {}, original);
+    if (releaseTest) {
+      await page.$eval('#plain', (element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+      });
+      await options.evaluate(async ({ url, original }) => {
+        const [tab] = await chrome.tabs.query({ url });
+        const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['/selection.js'] });
+        return chrome.tabs.sendMessage(tab.id, { type: 'selection:show', expectedUrl: url, text: original },
+          { documentId: frame.documentId });
+      }, { url: page.url(), original });
+      await page.waitForSelector('#huayue-selection >>> #copy:not([hidden])', { timeout: 10_000 });
+      assert.match(await page.$eval('#huayue-selection >>> #result', (node) => node.textContent), /[\p{Script=Han}]/u);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('#huayue-selection', { hidden: true });
+    }
     await page.click('#jump');
     assert.equal(new URL(page.url()).hash, '#destination');
     await page.close();
@@ -118,14 +138,14 @@ async function restartWorker(page, oldTarget) {
   }
 }
 
-async function withExtension(profile, args, check) {
+async function withExtension(profile, args, check, extensionPath = output) {
   const chrome = await launch({
     ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
     headless: true, pipe: true, enableExtensions: true, userDataDir: profile,
     protocolTimeout: 75_000, args,
   });
   try {
-    const extension = await chrome.installExtension(output);
+    const extension = await chrome.installExtension(extensionPath);
     const page = await chrome.newPage();
     await page.goto(`chrome-extension://${extension.id}/options.html`);
     await check(chrome, page, extension.id);
@@ -138,6 +158,7 @@ test('从划阅首次准备语言包，断网重启后由后台翻译新句', { 
   const sandbox = await mkdtemp(join(tmpdir(), 'huayue-live-'));
   const profile = join(sandbox, 'profile');
   try {
+    const release = releaseTest ? await prepareRelease(sandbox, profile) : undefined;
     await withExtension(profile, [], async (chrome, page, id) => {
       await page.waitForSelector('#local-submit:not([disabled])');
       assert.equal(await page.$eval('#source-language', (node) => node.value), 'auto');
@@ -162,15 +183,19 @@ test('从划阅首次准备语言包，断网重启后由后台翻译新句', { 
       assert.ok(download.some((fraction) => fraction > 0));
       t.diagnostic(`${await chrome.version()}，扩展页面 ${ready} → 下载就绪：${translation}`);
       if (publicRegression) t.diagnostic(`后台主动停止后重新启动，新句：${await restartWorker(page, worker)}`);
-      t.diagnostic(`整页三种显示路径：${await checkWholePage(chrome, id)}`);
+      t.diagnostic(`整页三种显示路径：${await checkWholePage(chrome, id, page)}`);
+      if (release) {
+        await release.checkHelper(page);
+        t.diagnostic('发布 ZIP 实装，划词卡片、整页、助手握手、原生窗口和卸载检查通过');
+      }
       if (publicRegression) {
         for (const [name, url] of publicPages) {
           t.diagnostic(`${name}原文恢复通过，标题译文：${await checkPublicPage(chrome, id, url)}`);
         }
       }
-    });
+    }, release?.extensionPath);
 
-    await withExtension(profile, ['--proxy-server=http://127.0.0.1:1', '--proxy-bypass-list=<-loopback>'], async (chrome, page) => {
+    await withExtension(profile, ['--proxy-server=http://127.0.0.1:1', '--proxy-bypass-list=<-loopback>'], async (chrome, page, id) => {
       const networkProbe = await chrome.newPage();
       await assert.rejects(networkProbe.goto('https://example.com/', { timeout: 10_000 }), /ERR_PROXY_CONNECTION_FAILED/);
       await networkProbe.close();
@@ -181,7 +206,12 @@ test('从划阅首次准备语言包，断网重启后由后台翻译新句', { 
       assert.equal(translation.ok, true, JSON.stringify(translation));
       assert.match(translation.translations[0], /[\p{Script=Han}]/u);
       t.diagnostic(`离线后台新句：${translation.translations[0]}`);
-    });
+      if (release) {
+        await chrome.uninstallExtension(id);
+        assert.equal((await chrome.extensions()).has(id), false);
+        t.diagnostic('Chrome 移除发布包扩展后，列表中已无划阅');
+      }
+    }, release?.extensionPath);
   } finally {
     await rm(sandbox, { recursive: true, force: true, maxRetries: 3 });
   }
