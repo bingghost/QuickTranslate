@@ -18,7 +18,7 @@
 
 - 手动入口用 `activeTab`、`scripting`、`contextMenus`，在用户操作后读取当前页。常驻划词使用 `optional_host_permissions`，仅在用户为一个站点开启时申请对应的 Chrome 主机匹配规则。页面脚本再核对站点设置的实际 origin。权限撤回或设置关闭后，注销相应注册并通知已打开页面停止自动翻译。
 - `storage` 只保存非秘密设置。 `nativeMessaging` 供 Mac 助手连接使用。MyMemory 在用户启用后申请其固定 HTTPS 主机权限，并由后台脚本请求。官方 API 的网络连接由 Mac 助手发起。
-- Chrome 桌面端通过 `Translator.availability()` 识别支持情况，通过 `create()` 准备语言包。需要用户手势时，在可见的扩展准备页用明确的「下载语言包」点击直接调用，并监听进度。已就绪时优先选择可持续执行的上下文，G02 用实际扩展核实 Service worker 和扩展文档的表现。普通 Web Worker 的公开说明与部分开源扩展的实现存在差异，结论以扩展运行证据为准。若后台上下文不可用，使用经验证的扩展文档上下文，若该文档不能隐藏运行，则在扩展页保留会话并在关闭时停掉任务。
+- Chrome 桌面端通过 `Translator.availability()` 识别支持情况。需要下载时，从扩展设置的「下载语言包并试译」点击直接调用 `create()`，并监听进度。Chrome 158 真实验证设置页和扩展 Service worker 都提供 Translator。设置页负责首次下载和试译，语言包就绪后的任务由复用同一扩展 origin 的 Service worker 执行。运行时继续探测能力，遇到不提供后台接口的浏览器时提示使用扩展设置页试译。
 - 目标语言统一使用 BCP 47。原文语言可自动识别并可手选覆盖，短选区结合同页语言提示，置信度不足时提示手选。Chrome 的简体语言代码用 `zh`，繁体用 `zh-Hant`，各服务的语言代码由自身规则转换。相同源目标语种直接保留原文。
 
 [activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) · [跨域网络请求](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests) · [Chrome Translator](https://developer.chrome.com/docs/ai/translator-api) · [扩展后台生命周期](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle)

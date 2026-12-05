@@ -7,5 +7,24 @@
   </head>
   <body>
     <h1>划阅设置</h1>
+    <form id="local-translation">
+      <h2>Chrome 本机翻译</h2>
+      <p>首次翻译某种语言时，Chrome 可能需要下载语言包。</p>
+      <fieldset>
+        <label for="source-text">试译原文</label>
+        <textarea id="source-text" rows="4" maxlength="4000" required>This is a test sentence for automatic language detection, which is running on this computer.</textarea>
+        <label for="source-language">原文语言</label>
+        <select id="source-language">
+          <option value="auto">自动识别</option>
+        </select>
+        <label for="target-language">译成</label>
+        <select id="target-language"></select>
+        <button type="submit" id="local-submit" disabled>检查语言包</button>
+      </fieldset>
+      <p id="local-status" role="status"></p>
+      <progress id="local-progress" max="1" aria-label="语言包下载进度" hidden></progress>
+      <p id="local-result" aria-live="polite"></p>
+    </form>
+    <script type="module" src="./main.ts"></script>
   </body>
 </html>
