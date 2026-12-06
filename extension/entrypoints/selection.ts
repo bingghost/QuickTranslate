@@ -268,7 +268,7 @@ function showCard(text: string) {
   window.addEventListener('keydown', escape, true);
   retry.addEventListener('click', () => { void attempt(); });
   settings.addEventListener('click', async () => {
-    const opened = await browser.runtime.sendMessage({ type: 'selection:settings', transfer }).catch(() => false);
+    const opened = extensionAlive() && await browser.runtime.sendMessage({ type: 'selection:settings', transfer }).catch(() => false);
     if (!opened) result.textContent = '打开设置失败，请从工具栏打开快译。';
   });
   copy.addEventListener('click', async () => {
