@@ -1,12 +1,39 @@
-# 快译
+<p align="center">
+  <img src="extension/public/icon/128.png" width="88" alt="快译图标：朱红色圆角方块里上下两道白色横条，代表原文和译文">
+</p>
 
-快译是一个 Chrome 翻译扩展。选中文字可以就地翻译，也可以让整页显示双语对照。默认用 Chrome 自带的本机模型翻译，文本不离开电脑；也可以换成自己的 DeepL、OpenAI 或 Claude API 密钥。
+<h1 align="center">快译</h1>
 
-当前版本 0.1.0，在 macOS 和 Chrome 上开发和验收，尚未上架 Chrome 应用商店，需要从源码构建后加载。
+<p align="center">
+  选中即译、整页双语对照的 Chrome 翻译扩展<br>
+  默认用 Chrome 本机模型，文本不离开电脑；也可以接自己的 DeepL、OpenAI 或 Claude API 密钥
+</p>
 
-| 划词翻译 | 整页双语对照 |
-| --- | --- |
-| ![选中一段英文后，下方弹出中文译文卡片](doc/images/selection.png) | ![每条英文帖子下方显示一行中文译文](doc/images/page.png) |
+<p align="center">
+  简体中文 | <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
+  <a href="#功能">功能</a> ·
+  <a href="#翻译引擎">翻译引擎</a> ·
+  <a href="#编译">编译</a> ·
+  <a href="#打包">打包</a> ·
+  <a href="#安装">安装</a> ·
+  <a href="doc/README.md">文档</a>
+</p>
+
+<table>
+  <tr>
+    <th width="50%">划词翻译</th>
+    <th width="50%">整页双语对照</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="doc/images/selection.png" alt="选中一段英文后，下方弹出中文译文卡片"></td>
+    <td valign="top"><img src="doc/images/page.png" alt="每条英文帖子下方显示一行中文译文"></td>
+  </tr>
+</table>
+
+> 当前版本 0.1.0，在 macOS 和 Chrome 上开发和验收。尚未上架 Chrome 应用商店，需要从源码构建后加载。
 
 ## 功能
 
@@ -21,6 +48,16 @@
 | Chrome 本机翻译（默认） | Chrome 138 或更新版本。首次使用某组语言时联网下载语言包，之后可离线 | 留在本机 |
 | DeepL、OpenAI、Claude | 自己的 API 密钥，以及 Mac 本机助手 | 发送给所选服务，按你的账户计费 |
 | MyMemory | 在设置页单独启用 | 发送给 MyMemory 公共接口，只用于短句 |
+
+```mermaid
+flowchart LR
+  page["网页上的选区或段落"] --> ext["快译扩展"]
+  ext -->|默认| local["Chrome 本机模型"]
+  ext -->|自己的 API 密钥| helper["Mac 本机助手"]
+  helper --> keychain[("macOS 钥匙串")]
+  helper --> cloud["DeepL / OpenAI / Claude"]
+  ext -->|短句，可选| memory["MyMemory"]
+```
 
 使用自己的 API 密钥时，密钥在 Mac 本机助手的原生窗口里输入，保存在 macOS 登录钥匙串。扩展只能知道某家服务是否已配置，读不到密钥本身，仓库和扩展存储里也不放密钥。向云服务发送文本前，需要先在设置页逐家确认。
 
@@ -84,11 +121,17 @@ npm run release:build  # 扩展和 Mac 助手一起打包
 3. 回到设置页，确认向该服务发送待译文本。DeepL 选套餐，OpenAI 和 Claude 填账户可用的模型，再点「测试连接」。
 4. 在工具栏弹窗里把引擎换成该服务。整页翻译会发出多次请求，费用按所选服务计算。
 
-从源码调试助手时，可以不打包，直接注册构建出的可执行文件：
+<details>
+<summary>从源码调试助手：不打包，直接注册构建出的可执行文件</summary>
 
 ```sh
+npm run build:swift
 node scripts/native-host.mjs install --helper "$(swift build --package-path mac-helper --show-bin-path)/HuaYueHelper"
 ```
+
+把 `install` 换成 `uninstall` 可以注销。
+
+</details>
 
 ### 卸载
 
