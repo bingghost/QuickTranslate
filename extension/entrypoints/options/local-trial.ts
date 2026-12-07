@@ -2,7 +2,6 @@ import { browser } from 'wxt/browser';
 import { detectSource, localAvailability, LocalTranslationError, translateLocally, type LanguagePair } from '../../translation/local';
 import { isSelectionTransfer, transferPrefix } from '../../translation/selection-transfer';
 import { languageNames } from '../../translation/settings';
-import { renderSiteAuthorization } from './site-authorization';
 
 const form = document.querySelector<HTMLFormElement>('#local-translation')!;
 const fields = form.querySelector('fieldset')!;
@@ -91,7 +90,6 @@ form.addEventListener('submit', async (event) => {
 
 async function initialize() {
   const token = location.hash.slice(1);
-  if (token.startsWith('site=')) renderSiteAuthorization(token);
   if (/^[a-f0-9-]{36}$/.test(token)) {
     history.replaceState(null, '', location.pathname);
     const key = transferPrefix + token;

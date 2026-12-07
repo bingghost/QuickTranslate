@@ -23,8 +23,6 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
     // Temporary browser fixture: capture menu registration and supply a deterministic model.
     // The production message handler, script injection, clipboard and card remain intact.
-    manifest.host_permissions = ['http://127.0.0.1/*', 'http://huayue-http.test/*'];
-    await writeFile(manifestPath, JSON.stringify(manifest));
     const workerPath = join(fixture, manifest.background.service_worker);
     const bundle = await readFile(workerPath, 'utf8');
     await writeFile(workerPath, `
@@ -212,6 +210,7 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
         <div id="post"><span>A post built from </span><a href="#topic"><span>nested spans</span></a><span> has no paragraph tag.</span>
           <div id="meta"><span>Posted earlier today by the author</span></div>
           <div id="label"><span>4.9M Views</span> <a href="#tag">#Sample</a></div></div>
+        <div id="menu"><a href="#a">Latest stories today</a> | <a href="#b">Past front pages</a> | <a href="#c">Newest comments here</a></div>
         <div id="paragraphs" style="white-space:pre-wrap"><span>The opening paragraph of a post.
 
 The closing paragraph
@@ -237,6 +236,7 @@ example.com/sample/path</span></div>
     assert.equal(await page.$eval('#paragraphs > [data-huayue-translation]', (line) => line.textContent),
       '第二句话跨行继续。\n\n第二句话跨行继续。\n\nexample.com/sample/path');
     assert.equal(await page.$('#label [data-huayue-translation]'), null);
+    assert.equal(await page.$('#menu [data-huayue-translation]'), null);
     assert.equal(await page.$eval('#bar [data-huayue-translation]', (line) => getComputedStyle(line).display), 'inline');
     assert.equal(await page.$eval('#post > [data-huayue-translation]', (line) => getComputedStyle(line).display), 'block');
     assert.equal(await page.$('#far [data-huayue-translation]'), null);
@@ -262,6 +262,12 @@ example.com/sample/path</span></div>
 
     await pageCommand('page:mode', { mode: 'translation' });
     assert.match(await page.$eval('#far', (node) => node.textContent), /跨行继续/);
+    // Translation only also replaces a block made of several elements, and keeps those elements.
+    assert.equal(await page.$('#post > [data-huayue-translation]'), null);
+    assert.deepEqual(await page.$eval('#post', (post) => [post.children[0].textContent, post.children[1].textContent, post.children[2].textContent]),
+      ['第二句话跨行继续。', '', '']);
+    assert.equal(await page.$eval('#paragraphs', (node) => node.textContent),
+      '第二句话跨行继续。\n\n第二句话跨行继续。\n\nexample.com/sample/path');
     await page.evaluate(() => {
       const far = document.querySelector('#far');
       far.textContent = 'Updated original text after switching presentation modes.';
@@ -273,6 +279,15 @@ example.com/sample/path</span></div>
     await page.waitForFunction(() => document.querySelector('#far').textContent === '新的原文已翻译。', { polling: 50 });
     await pageCommand('page:restore');
     assert.equal(await page.$eval('#far', (node) => node.textContent), spacingEdit);
+    assert.equal(await page.$eval('#post', (post) => post.children[0].textContent + post.children[1].textContent + post.children[2].textContent),
+      'A post built from nested spans has no paragraph tag.');
+    // The display mode saved for a site applies from the start of its next translation.
+    await worker.evaluate((key) => chrome.storage.local.set({ [key]: 'translation' }), 'page-mode:' + new URL(url).origin);
+    await startPage();
+    await page.waitForFunction(() => document.querySelector('#far').textContent === '新的原文已翻译。', { polling: 50 });
+    assert.equal((await pageCommand('page:status')).mode, 'translation');
+    await pageCommand('page:restore');
+    await worker.evaluate((key) => chrome.storage.local.remove(key), 'page-mode:' + new URL(url).origin);
 
     await page.evaluate(() => {
       document.body.innerHTML = '<p id="slow">Slow navigation changes this page in the middle of translation.</p>';

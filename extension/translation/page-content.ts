@@ -9,9 +9,11 @@ export type PageBlock = {
   // to translate. A piece without words, such as a bare link, is shown as it is.
   paragraphs: string[][];
   parts: string[];
-  singleText?: Text;
-  original?: string;
-  applied?: string;
+  // The text nodes that make up `text`, with what the site put in each. In translation-only
+  // mode `applied` is what each of them holds instead.
+  texts: Text[];
+  originals: string[];
+  applied?: string[];
   translation?: string;
   line?: HTMLElement;
 };
@@ -57,7 +59,17 @@ function available(element: HTMLElement) {
   return box.width > 1 && box.height > 1;
 }
 
-export function readBlock(element: HTMLElement, previous?: PageBlock): string {
+function preserved(text: Text) {
+  return /^(pre|break-spaces)/.test(getComputedStyle(text.parentElement!).whiteSpace);
+}
+
+// Reads the block as the site wrote it: a text node still showing a translation counts as its original.
+function readBlock(element: HTMLElement, previous?: PageBlock) {
+  const texts: Text[] = [];
+  const originals: string[] = [];
+  const links = new Set<Element>();
+  let linked = 0;
+  let length = 0;
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       if (node instanceof Element) {
@@ -78,16 +90,31 @@ export function readBlock(element: HTMLElement, previous?: PageBlock): string {
       content += '\n';
       continue;
     }
-    const applied = previous?.applied;
-    const raw = (node === previous?.singleText && applied !== undefined && node.textContent === applied
-      ? previous.original : node.textContent) ?? '';
+    const text = node as Text;
+    const index = previous?.applied ? previous.texts.indexOf(text) : -1;
+    const raw = index >= 0 && text.data === previous!.applied![index] ? previous!.originals[index]! : text.data;
+    texts.push(text);
+    originals.push(raw);
+    const size = raw.replace(/\s/g, '').length;
+    const link = text.parentElement!.closest('a');
+    length += size;
+    if (size && link && element.contains(link)) {
+      links.add(link);
+      linked += size;
+    }
     // A newline in the source is a line break on screen only where white-space preserves it.
-    const preserved = /^(pre|break-spaces)/.test(getComputedStyle(node.parentElement!).whiteSpace);
-    content += preserved ? raw : raw.replace(/\n/g, ' ');
+    content += preserved(text) ? raw : raw.replace(/\n/g, ' ');
   }
   // A blank line separates paragraphs and is kept. A single line break becomes a space.
-  return content.split(/\n[^\S\n]*\n\s*/).map((paragraph) => paragraph.replace(/\s+/g, ' ').trim())
+  const text = content.split(/\n[^\S\n]*\n\s*/).map((paragraph) => paragraph.replace(/\s+/g, ' ').trim())
     .filter(Boolean).join(paragraphBreak);
+  // Several links with little between them are a menu or a byline: each link is its own
+  // destination, and one sentence in their place would be wrong.
+  return { text, texts, originals, linkList: links.size >= 3 && linked * 2 >= length };
+}
+
+export function showsTranslation(block: PageBlock) {
+  return block.applied !== undefined && block.texts.every((node, index) => node.data === block.applied![index]);
 }
 
 export function findBlocks(previous = new Map<HTMLElement, PageBlock>()): PageBlock[] {
@@ -106,16 +133,13 @@ export function findBlocks(previous = new Map<HTMLElement, PageBlock>()): PageBl
   return [...elements].flatMap((element) => {
     if (!available(element)) return [];
     const old = previous.get(element);
-    const text = readBlock(element, old);
-    if (!worthTranslating(element, text)) return [];
-    const first = element.firstChild;
-    const singleText = first instanceof Text && [...element.childNodes].every((node) =>
-      node === first || (node instanceof HTMLElement && node.hasAttribute('data-huayue-translation'))) ? first : undefined;
-    if (old?.text === text && old.singleText === singleText
-      && (!singleText || singleText.data === (old.applied ?? old.original))) return [old];
+    const { text, texts, originals, linkList } = readBlock(element, old);
+    if (linkList || !worthTranslating(element, text)) return [];
+    if (old?.text === text && old.texts.length === texts.length && texts.every((node, index) =>
+      node === old.texts[index] && node.data === (old.applied?.[index] ?? old.originals[index]))) return [old];
     const paragraphs = text.split(paragraphBreak).map(splitText);
     const parts = paragraphs.flat().filter((piece) => words(piece).length);
-    return [{ element, text, paragraphs, parts, singleText, original: singleText?.data }];
+    return [{ element, text, paragraphs, parts, texts, originals }];
   });
 }
 
@@ -147,9 +171,11 @@ function spills(line: HTMLElement) {
 }
 
 export function restoreBlock(block: PageBlock) {
-  if (block.applied !== undefined && block.singleText?.parentElement === block.element && block.singleText.data === block.applied) {
-    block.singleText.data = block.original ?? '';
-  }
+  // A node the site has rewritten since is left as the site wants it.
+  block.applied?.forEach((applied, index) => {
+    const node = block.texts[index]!;
+    if (node.data === applied) node.data = block.originals[index]!;
+  });
   block.applied = undefined;
   block.line?.remove();
   block.line = undefined;
@@ -158,11 +184,14 @@ export function restoreBlock(block: PageBlock) {
 export function displayBlock(block: PageBlock, mode: 'translation' | 'bilingual', lang: string) {
   restoreBlock(block);
   if (!block.translation || block.translation === block.text || !block.element.isConnected
-    || readBlock(block.element) !== block.text) return;
-  if (mode === 'translation' && block.singleText?.parentElement === block.element) {
-    block.original = block.singleText.data;
-    block.applied = block.translation;
-    block.singleText.data = block.applied;
+    || readBlock(block.element).text !== block.text) return;
+  // Translation only: the first piece of text carries the translation and the rest go blank, so
+  // the site's own elements and styling stay. A text node cannot hold a paragraph break unless
+  // its white-space keeps one, and such a block shows both instead.
+  const first = block.texts.find((node) => /\S/.test(node.data));
+  if (mode === 'translation' && first && (!block.translation.includes(paragraphBreak) || preserved(first))) {
+    block.applied = block.texts.map((node) => node === first ? block.translation! : '');
+    block.texts.forEach((node, index) => { node.data = block.applied![index]!; });
     return;
   }
 

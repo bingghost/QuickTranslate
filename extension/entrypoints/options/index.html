@@ -12,21 +12,14 @@
       <h1>快译设置</h1>
     </header>
 
-    <section id="site-authorization" class="card" hidden>
-      <h2>本站划词权限</h2>
-      <p id="authorize-origin"></p>
-      <div class="actions">
-        <button type="button" id="authorize-site" class="primary">允许在此站划词</button>
-      </div>
-      <p id="authorize-status" role="status"></p>
-    </section>
-
     <form id="preferences" class="panel">
       <h2>默认翻译</h2>
-      <p class="hint">新打开的标签页使用这里的设置，弹窗里可以为单个标签页临时更改</p>
+      <p class="hint">所有网站都使用这里的设置。弹窗里可以为单个标签页临时更改翻译服务和语言，也可以为单个网站另选划词方式和页面显示</p>
       <fieldset class="card" disabled>
         <label class="row">翻译服务<select id="default-engine"></select></label>
         <label class="row">目标语言<select id="default-target-language"></select></label>
+        <label class="row">划词方式<select id="default-selection-mode"></select></label>
+        <label class="row">整页翻译显示<select id="default-page-mode"></select></label>
         <div class="actions">
           <button type="submit" class="primary">保存默认设置</button>
         </div>

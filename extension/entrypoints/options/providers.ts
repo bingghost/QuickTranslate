@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import type { NativeReply } from '../../translation/native-helper';
 import { liveOfficialProvider, providerConfig, providerError, saveProviderConfig } from '../../translation/provider-settings';
-import { memoryConsentKey, memoryOrigin } from '../../translation/mymemory';
+import { memoryConsentKey } from '../../translation/mymemory';
 
 for (const form of document.querySelectorAll<HTMLFormElement>('form[data-provider]')) {
   const candidate = form.dataset.provider;
@@ -73,27 +73,23 @@ function renderMemory() {
   memoryTest.disabled = !memoryEnabled;
 }
 
-void browser.storage.local.get(memoryConsentKey).then(async (stored) => {
-  memoryEnabled = stored[memoryConsentKey] === true && await browser.permissions.contains({ origins: [memoryOrigin] });
+void browser.storage.local.get(memoryConsentKey).then((stored) => {
+  memoryEnabled = stored[memoryConsentKey] === true;
 }).catch(() => { memoryStatus.textContent = '无法读取服务设置。'; }).finally(renderMemory);
 
 memoryToggle.addEventListener('click', async () => {
   memoryToggle.disabled = true;
   memoryTest.disabled = true;
   memoryResult.textContent = '';
-  const permission = { origins: [memoryOrigin] };
   try {
     if (memoryEnabled) {
       await browser.storage.local.remove(memoryConsentKey);
       memoryEnabled = false;
-      await browser.permissions.remove(permission).catch(() => false);
       memoryStatus.textContent = 'MyMemory 已停用。';
-    } else if (await browser.permissions.request(permission)) {
+    } else {
       await browser.storage.local.set({ [memoryConsentKey]: true });
       memoryEnabled = true;
       memoryStatus.textContent = 'MyMemory 已启用。';
-    } else {
-      memoryStatus.textContent = '需要允许访问 MyMemory 才能启用。';
     }
   } catch {
     memoryStatus.textContent = '无法更新 MyMemory 设置。';

@@ -37,8 +37,8 @@
 
 ## Features
 
-- **Selection translation.** Select text, right-click and choose 「翻译选中文字」 (Translate selection). A card with the translation appears next to the selection, and you can copy it. Each site can be set to 「手动右键」 (right-click only), 「显示译按钮」 (show a button) or 「选中即译」 (translate on select).
-- **Whole-page translation.** Click 「翻译此页」 (Translate this page) in the toolbar popup. Each translation follows its original paragraph. You can switch between 「双语对照」 (bilingual) and 「仅译文」 (translation only), pause, retry, or choose 「恢复原文」 (Restore original). Content you scroll to is translated as it comes into view.
+- **Selection translation.** Select text, right-click and choose 「翻译选中文字」 (Translate selection). A card with the translation appears next to the selection, and you can copy it. A 「译」 button also appears after you select text, and clicking it translates. This works on every website once the extension is installed, with no per-site approval. Choose the selection mode, 「手动右键」 (right-click only), 「显示译按钮」 (show a button) or 「选中即译」 (translate on select), for all sites on the settings page, or pick a different one for a single site in the popup.
+- **Whole-page translation.** Click 「翻译此页」 (Translate this page) in the toolbar popup. Each translation follows its original paragraph. You can switch between 「双语对照」 (bilingual) and 「仅译文」 (translation only), pause, retry, or choose 「恢复原文」 (Restore original). The display mode is remembered per site, and its default is chosen on the settings page. Content you scroll to is translated as it comes into view.
 - **Target language and engine** are chosen in the toolbar popup for the current tab. The defaults are set on the settings page.
 
 ## Translation engines

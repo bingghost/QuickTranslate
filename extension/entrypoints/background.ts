@@ -2,11 +2,10 @@ import { browser } from 'wxt/browser';
 import { translateLocally, LocalTranslationError, type LanguagePair } from '../translation/local';
 import { isSelectionTransfer, transferPrefix, type SelectionTransfer } from '../translation/selection-transfer';
 import { originalState, type PageCommand } from '../translation/page-state';
-import { getPreferences, httpOrigin, isSiteMode, sitePrefix, type SiteMode } from '../translation/settings';
-import { getSiteMode, syncSites } from '../translation/site-access';
+import { getPreferences, getSiteMode, httpOrigin, isSiteMode, sitePrefix, type SiteMode } from '../translation/settings';
 import { nativeRequest } from '../translation/native-helper';
 import { allowedProvider, liveOfficialProvider } from '../translation/provider-settings';
-import { memoryConsentKey, memoryOrigin, memorySample, memoryTranslate } from '../translation/mymemory';
+import { memoryConsentKey, memorySample, memoryTranslate } from '../translation/mymemory';
 
 const selectionMenu = 'translate-selection';
 const pageMenu = 'translate-page';
@@ -22,10 +21,9 @@ export default defineBackground(() => {
         id: pageMenu, title: '翻译此页', contexts: ['page'], documentUrlPatterns: ['http://*/*', 'https://*/*'],
       });
     }).catch(() => {});
-    void syncSites().catch(() => {});
+    // Earlier versions registered the selection script per authorized site.
+    void browser.scripting.unregisterContentScripts().catch(() => {});
   });
-  browser.runtime.onStartup.addListener(() => { void syncSites().catch(() => {}); });
-  browser.permissions.onRemoved.addListener(() => { void syncSites().catch(() => {}); });
   browser.tabs.onRemoved.addListener((tabId) => { void browser.storage.session.remove(`tab-preference:${tabId}`); });
 
   browser.contextMenus.onClicked.addListener((info, tab) => {
@@ -135,8 +133,7 @@ export default defineBackground(() => {
 });
 
 async function translateWithMemory(pair: LanguagePair, texts: string[], signal?: AbortSignal) {
-  const consent = (await browser.storage.local.get(memoryConsentKey))[memoryConsentKey] === true;
-  if (!consent || !await browser.permissions.contains({ origins: [memoryOrigin] })) {
+  if ((await browser.storage.local.get(memoryConsentKey))[memoryConsentKey] !== true) {
     return { ok: false, code: 'PROVIDER_CONSENT_REQUIRED' };
   }
   return memoryTranslate(texts[0]!, pair, { signal });
@@ -145,20 +142,9 @@ async function translateWithMemory(pair: LanguagePair, texts: string[], signal?:
 async function updateSiteMode(tabId: number, mode: SiteMode, expectedOrigin: string) {
   const origin = httpOrigin((await browser.tabs.get(tabId)).url);
   if (!origin || origin !== expectedOrigin) throw new Error('The tab left the selected site.');
-  const key = sitePrefix + origin;
-  const pattern = { origins: [origin + '/*'] };
-  if (mode === 'manual') {
-    await browser.storage.local.remove(key);
-    await syncSites();
-    // A browser policy or a pre-existing broader grant can keep the origin
-    // available. The site setting still disables and unregisters auto-selection.
-    await browser.permissions.remove(pattern).catch(() => false);
-    return;
-  }
-  if (!await browser.permissions.contains(pattern)) throw new Error('Site permission was not granted.');
-  await browser.storage.local.set({ [key]: mode });
-  await syncSites();
-  await browser.scripting.executeScript({ target: { tabId }, files: ['/selection.js'] });
+  await browser.storage.local.set({ [sitePrefix + origin]: mode });
+  // A tab opened before the extension was installed has no selection script yet.
+  if (mode !== 'manual') await browser.scripting.executeScript({ target: { tabId }, files: ['/selection.js'] });
 }
 
 async function showSelection(tabId: number, url: string, frameId: number, text: string) {

@@ -1,4 +1,5 @@
 import { browser } from 'wxt/browser';
+import type { PageMode } from './page-state';
 
 export const languageNames = {
   zh: '简体中文', 'zh-Hant': '繁體中文', en: '英语', ja: '日语', ko: '韩语',
@@ -17,6 +18,11 @@ export type SiteMode = 'manual' | 'button' | 'automatic';
 export const defaultPreferences: Preferences = { engine: 'local', targetLanguage: 'zh' };
 export const preferenceKey = 'translationPreferences';
 export const sitePrefix = 'site-mode:';
+export const selectionModeKey = 'selectionMode';
+export const selectionModeNames: Record<SiteMode, string> = { manual: '手动右键', button: '显示译按钮', automatic: '选中即译' };
+export const pagePrefix = 'page-mode:';
+export const pageModeKey = 'pageMode';
+export const pageModeNames: Record<PageMode, string> = { bilingual: '双语对照', translation: '仅译文' };
 
 export function readPreferences(value: unknown): Preferences {
   const saved = (value ?? {}) as Partial<Preferences>;
@@ -41,8 +47,8 @@ export async function getPreferences(tabId?: number): Promise<Preferences> {
 }
 
 export function selectors(engine: HTMLSelectElement, language: HTMLSelectElement) {
-  for (const [value, label] of Object.entries(engineNames)) engine.add(new Option(label, value));
-  for (const [value, label] of Object.entries(languageNames)) language.add(new Option(label, value));
+  options(engine, engineNames);
+  options(language, languageNames);
 }
 
 export function httpOrigin(value?: string) {
@@ -55,7 +61,31 @@ export function httpOrigin(value?: string) {
 }
 
 export function isSiteMode(value: unknown): value is SiteMode {
-  return value === 'manual' || value === 'button' || value === 'automatic';
+  return typeof value === 'string' && Object.hasOwn(selectionModeNames, value);
+}
+
+export function isPageMode(value: unknown): value is PageMode {
+  return typeof value === 'string' && Object.hasOwn(pageModeNames, value);
+}
+
+export function options(select: HTMLSelectElement, names: Record<string, string>) {
+  for (const [value, label] of Object.entries(names)) select.add(new Option(label, value));
+}
+
+// What is saved for this site, otherwise what is chosen for all sites.
+async function siteSetting<T>(url: string | undefined, prefix: string, common: string, valid: (value: unknown) => value is T) {
+  const origin = httpOrigin(url);
+  if (!origin) return undefined;
+  const stored = await browser.storage.local.get([prefix + origin, common]);
+  return [stored[prefix + origin], stored[common]].find(valid);
+}
+
+export async function getSiteMode(url?: string): Promise<SiteMode> {
+  return httpOrigin(url) ? await siteSetting(url, sitePrefix, selectionModeKey, isSiteMode) ?? 'button' : 'manual';
+}
+
+export async function getPageMode(url?: string): Promise<PageMode> {
+  return await siteSetting(url, pagePrefix, pageModeKey, isPageMode) ?? 'bilingual';
 }
 
 export function engineNotice(engine: Engine, wholePage: boolean) {

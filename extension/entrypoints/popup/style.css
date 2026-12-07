@@ -1,7 +1,7 @@
 @import '../../ui.css';
 
 body {
-  width: 320px;
+  width: 360px;
   padding: 16px;
 }
 
@@ -14,7 +14,7 @@ header {
 h1 {
   flex: 1;
   margin: 0;
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
 }
 
@@ -31,7 +31,7 @@ section + section {
 
 label {
   display: grid;
-  grid-template-columns: 1fr 176px;
+  grid-template-columns: 1fr 200px;
   align-items: center;
   color: var(--secondary);
 }
@@ -43,7 +43,7 @@ button.primary {
 button.icon {
   display: grid;
   place-items: center;
-  width: 32px;
+  width: 36px;
   padding: 0;
   color: var(--secondary);
   background-color: transparent;

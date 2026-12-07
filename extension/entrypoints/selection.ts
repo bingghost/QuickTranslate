@@ -1,7 +1,7 @@
 import { browser } from 'wxt/browser';
 import { chromeLanguage, detectSource } from '../translation/local';
 import type { SelectionTransfer } from '../translation/selection-transfer';
-import { defaultPreferences, engineNames, engineNotice, sitePrefix, type SiteMode } from '../translation/settings';
+import { defaultPreferences, engineNames, engineNotice, selectionModeKey, sitePrefix, type SiteMode } from '../translation/settings';
 import { liveOfficialProvider, providerError } from '../translation/provider-settings';
 import { samePageUrl } from '../translation/page-state';
 import { translationRequestId } from '../translation/request-id';
@@ -82,13 +82,13 @@ export default defineUnlistedScript(() => {
     if (!bounds) return;
     const host = document.createElement('div');
     host.id = 'huayue-selection-button';
-    host.style.cssText = `position:fixed;z-index:2147483646;left:${Math.max(6, Math.min(bounds.right, innerWidth - 48))}px;top:${Math.max(6, Math.min(bounds.bottom + 6, innerHeight - 35))}px`;
+    host.style.cssText = `position:fixed;z-index:2147483646;left:${Math.max(6, Math.min(bounds.right, innerWidth - 52))}px;top:${Math.max(6, Math.min(bounds.bottom + 6, innerHeight - 39))}px`;
     const shadow = host.attachShadow({ mode: 'open' });
     const trigger = document.createElement('button');
     trigger.type = 'button';
     trigger.textContent = '译';
     trigger.setAttribute('aria-label', '翻译选中文字');
-    trigger.style.cssText = 'width:28px;height:28px;padding:0;font:500 14px/1 system-ui,sans-serif;color:#fff;background:#c4402a;border:0;border-radius:8px;box-shadow:0 2px 8px #1f1d1a33;cursor:pointer';
+    trigger.style.cssText = 'width:32px;height:32px;padding:0;font:500 16px/1 system-ui,sans-serif;color:#fff;background:#c4402a;border:0;border-radius:8px;box-shadow:0 2px 8px #1f1d1a33;cursor:pointer';
     trigger.addEventListener('mousedown', (event) => event.preventDefault());
     trigger.addEventListener('click', (event) => {
       if (event.isTrusted) openCard(chosen, true);
@@ -108,7 +108,7 @@ export default defineUnlistedScript(() => {
   window.addEventListener('popstate', checkRoute);
   window.navigation?.addEventListener('currententrychange', checkRoute);
   browser.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && (sitePrefix + location.origin) in changes) void refreshMode();
+    if (area === 'local' && ((sitePrefix + location.origin) in changes || selectionModeKey in changes)) void refreshMode();
   });
   void refreshMode();
   browser.runtime.onMessage.addListener((message, sender, reply) => {
@@ -134,21 +134,21 @@ function showCard(text: string) {
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `
     <style>
-      :host{all:initial;position:fixed;z-index:2147483647;display:block;width:min(320px,calc(100vw - 24px));
-        font:14px/1.5 system-ui,sans-serif;color-scheme:light dark;
+      :host{all:initial;position:fixed;z-index:2147483647;display:block;width:min(360px,calc(100vw - 24px));
+        font:16px/1.5 system-ui,sans-serif;color-scheme:light dark;
         --surface:#fff;--text:#1f1d1a;--muted:#8a857d;--line:#1f1d1a1a;--hover:#1f1d1a0d}
       @media (prefers-color-scheme:dark){:host{--surface:#262422;--text:#eeece8;--muted:#85807a;--line:#eeece81a;--hover:#eeece80f}}
       section{padding:12px 16px;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:12px;
         box-shadow:0 8px 24px #1f1d1a29}
       header,footer{display:flex;align-items:center;gap:8px}
-      header{justify-content:space-between;color:var(--muted);font-size:12px}
+      header{justify-content:space-between;color:var(--muted);font-size:14px}
       strong{font-weight:500}
       p{margin:4px 0 8px;overflow-wrap:anywhere;white-space:pre-wrap;max-height:192px;overflow:auto}
-      button{height:28px;padding:0 8px;font:inherit;font-size:13px;color:inherit;background:none;border:1px solid var(--line);
+      button{height:32px;padding:0 10px;font:inherit;font-size:14px;color:inherit;background:none;border:1px solid var(--line);
         border-radius:8px;cursor:pointer}
       button:hover{background:var(--hover)}
       button:focus-visible{outline:2px solid #c4402a;outline-offset:1px}
-      #close{width:28px;margin-right:-8px;padding:0;font-size:16px;line-height:1;color:var(--muted);border-color:transparent}
+      #close{width:32px;margin-right:-8px;padding:0;font-size:18px;line-height:1;color:var(--muted);border-color:transparent}
       footer:not(:has(button:not([hidden]))){display:none}
       [hidden]{display:none}
     </style>

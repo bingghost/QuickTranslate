@@ -1,10 +1,10 @@
 @import '../../ui.css';
 
 body {
-  max-width: 672px;
+  max-width: 720px;
   margin: 0 auto;
   padding: 40px 16px 64px;
-  font-size: 14px;
+  font-size: 16px;
 }
 
 header {
@@ -20,15 +20,15 @@ h1, h2, h3, legend {
 }
 
 h1 {
-  font-size: 20px;
+  font-size: 24px;
 }
 
 h2 {
-  font-size: 16px;
+  font-size: 19px;
 }
 
 h3, legend {
-  font-size: 14px;
+  font-size: 16px;
 }
 
 .hint {
@@ -44,7 +44,7 @@ h3, legend {
   border-top: 1px solid var(--line);
 }
 
-#site-authorization + .panel {
+header + .panel {
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
@@ -74,7 +74,7 @@ legend {
 
 .badge {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 400;
 }
 
@@ -84,7 +84,7 @@ legend {
 
 .row {
   display: grid;
-  grid-template-columns: 1fr 240px;
+  grid-template-columns: 1fr 264px;
   gap: 16px;
   align-items: center;
   color: var(--secondary);
@@ -115,15 +115,6 @@ textarea {
 .translation {
   padding-left: 12px;
   border-left: 2px solid var(--accent);
-}
-
-#site-authorization {
-  margin-bottom: 32px;
-  border-color: var(--accent);
-}
-
-#authorize-origin {
-  font-family: ui-monospace, monospace;
 }
 
 #selection-notice {

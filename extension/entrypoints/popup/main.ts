@@ -1,6 +1,9 @@
 import { browser } from 'wxt/browser';
 import { originalState, type PageCommand, type PageMode, type PageState } from '../../translation/page-state';
-import { getPreferences, httpOrigin, isSiteMode, readPreferences, selectors, sitePrefix } from '../../translation/settings';
+import {
+  getPageMode, getPreferences, getSiteMode, httpOrigin, isSiteMode, options, pageModeNames, pagePrefix, readPreferences,
+  selectionModeNames, selectors,
+} from '../../translation/settings';
 
 const start = document.querySelector<HTMLButtonElement>('#translate-page')!;
 const pageMode = document.querySelector<HTMLSelectElement>('#page-mode')!;
@@ -17,9 +20,12 @@ const settingsStatus = document.querySelector<HTMLParagraphElement>('#popup-sett
 const activeTab = browser.tabs.query({ active: true, currentWindow: true }).then(([tab]) => tab);
 const currentTab = activeTab.then((tab) => tab?.id);
 selectors(engine, language);
+options(mode, selectionModeNames);
+options(pageMode, pageModeNames);
 let siteOrigin: string | undefined;
 let previousMode = 'manual';
 let activeId: number | undefined;
+let translating = false;
 
 void activeTab.then(async (tab) => {
   activeId = tab?.id;
@@ -29,11 +35,11 @@ void activeTab.then(async (tab) => {
   language.value = preferences.targetLanguage;
   engine.disabled = language.disabled = activeId === undefined;
   if (siteOrigin) {
-    const key = sitePrefix + siteOrigin;
-    const saved = (await browser.storage.local.get(key))[key];
-    if (isSiteMode(saved) && await browser.permissions.contains({ origins: [siteOrigin + '/*'] })) previousMode = saved;
-    mode.value = previousMode;
+    mode.value = previousMode = await getSiteMode(siteOrigin);
     mode.disabled = false;
+    const display = await getPageMode(siteOrigin);
+    if (!translating) pageMode.value = display;
+    pageMode.disabled = false;
   }
 }).catch(() => { settingsStatus.textContent = '无法读取当前设置。'; });
 
@@ -56,11 +62,6 @@ mode.addEventListener('change', async () => {
   if (activeId === undefined || !siteOrigin || !isSiteMode(chosen)) return;
   mode.disabled = true;
   try {
-    if (chosen !== 'manual' && !await browser.permissions.contains({ origins: [siteOrigin + '/*'] })) {
-      const authorization = new URLSearchParams({ site: siteOrigin, mode: chosen, tab: String(activeId) });
-      await browser.tabs.create({ url: browser.runtime.getURL(`/options.html#${authorization}`) });
-      return;
-    }
     if (!await browser.runtime.sendMessage({
       type: 'selection:set-site-mode', tabId: activeId, mode: chosen, origin: siteOrigin,
     })) {
@@ -69,7 +70,7 @@ mode.addEventListener('change', async () => {
     previousMode = chosen;
     settingsStatus.textContent = '本站划词设置已保存。';
   } catch {
-    settingsStatus.textContent = '无法更新本站权限，请重试。';
+    settingsStatus.textContent = '无法保存本站划词设置，请重试。';
   } finally {
     mode.value = previousMode;
     mode.disabled = false;
@@ -78,11 +79,12 @@ mode.addEventListener('change', async () => {
 
 function render(state: PageState) {
   start.disabled = state.phase === 'running';
-  restore.disabled = pageMode.disabled = state.phase === 'idle' || state.total === 0;
+  restore.disabled = state.phase === 'idle' || state.total === 0;
+  translating = state.phase !== 'idle';
+  if (translating) pageMode.value = state.mode;
   pause.hidden = state.phase !== 'running';
   resume.hidden = state.phase !== 'paused';
   retry.hidden = state.phase !== 'failed' || !state.total;
-  pageMode.value = state.mode;
   progress.hidden = state.phase === 'idle' || state.total === 0;
   progress.max = state.total || 1;
   progress.value = state.completed;
@@ -109,7 +111,12 @@ restore.addEventListener('click', () => { void command({ type: 'page:restore' })
 pause.addEventListener('click', () => { void command({ type: 'page:pause' }); });
 resume.addEventListener('click', () => { void command({ type: 'page:resume' }); });
 retry.addEventListener('click', () => { void command({ type: 'page:retry' }); });
-pageMode.addEventListener('change', () => { void command({ type: 'page:mode', mode: pageMode.value as PageMode }); });
+// The choice is kept for this site and applied to the translation on screen, if there is one.
+pageMode.addEventListener('change', () => {
+  if (!siteOrigin) return;
+  void browser.storage.local.set({ [pagePrefix + siteOrigin]: pageMode.value }).catch(() => {});
+  void command({ type: 'page:mode', mode: pageMode.value as PageMode });
+});
 void command({ type: 'page:status' });
 
 document.querySelector('#open-settings')?.addEventListener('click', () => {

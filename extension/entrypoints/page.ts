@@ -1,8 +1,8 @@
 import { browser } from 'wxt/browser';
 import { chromeLanguage, detectSource } from '../translation/local';
-import { displayBlock, findBlocks, paragraphBreak, restoreBlock, type PageBlock } from '../translation/page-content';
+import { displayBlock, findBlocks, paragraphBreak, restoreBlock, showsTranslation, type PageBlock } from '../translation/page-content';
 import { originalState, samePageUrl, type PageCommand, type PageMode, type PageState } from '../translation/page-state';
-import { defaultPreferences, engineNotice, type Engine } from '../translation/settings';
+import { defaultPreferences, engineNotice, getPageMode, type Engine } from '../translation/settings';
 import { liveOfficialProvider, providerError } from '../translation/provider-settings';
 import { translationRequestId } from '../translation/request-id';
 import { extensionAlive } from '../translation/extension-context';
@@ -112,7 +112,9 @@ class PageJob {
     this.scan();
     try {
       const preferences = await browser.runtime.sendMessage({ type: 'translation:preferences' }) ?? defaultPreferences;
+      const mode = await getPageMode(location.href);
       if (!this.current()) return;
+      this.state = { ...this.state, mode };
       this.targetLanguage = preferences.targetLanguage;
       this.engine = preferences.engine;
       const notice = liveOfficialProvider(this.engine) ? undefined : engineNotice(this.engine, true);
@@ -280,8 +282,7 @@ class PageJob {
         const joint = /^zh|^ja/.test(this.targetLanguage) ? '' : ' ';
         const translation = block.paragraphs.map((pieces) => pieces.map((piece) => this.cache.get(piece) ?? piece).join(joint))
           .join(paragraphBreak);
-        const applied = block.applied !== undefined && block.singleText?.data === block.applied;
-        if (translation !== block.translation || (translation !== block.text && !applied && !block.line?.isConnected)) {
+        if (translation !== block.translation || (translation !== block.text && !showsTranslation(block) && !block.line?.isConnected)) {
           block.translation = translation;
           displayBlock(block, this.state.mode, this.targetLanguage);
         }

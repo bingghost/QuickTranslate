@@ -1,6 +1,5 @@
 import type { LanguagePair } from './local';
 
-export const memoryOrigin = 'https://api.mymemory.translated.net/*';
 export const memoryConsentKey = 'mymemory:consent';
 export const memorySample = 'The browser translates this paragraph on demand.';
 const languageTag = /^[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,3}$/;

@@ -1,25 +1,16 @@
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { test } from 'node:test';
 import { launch } from 'puppeteer-core';
 
 test('扩展取得真实 MyMemory 译文，并把整页翻译挡在本机', { timeout: 45_000 }, async (t) => {
-  const fixture = await mkdtemp(join(tmpdir(), 'huayue-memory-'));
   let chrome;
   try {
-    await cp(resolve('extension/.output/chrome-mv3'), fixture, { recursive: true });
-    const path = join(fixture, 'manifest.json');
-    const manifest = JSON.parse(await readFile(path, 'utf8'));
-    // Pre-grant the single provider host in the disposable test extension.
-    manifest.host_permissions = ['https://api.mymemory.translated.net/*'];
-    await writeFile(path, JSON.stringify(manifest));
     chrome = await launch({
       ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' }),
       headless: true, pipe: true, enableExtensions: true,
     });
-    const extension = await chrome.installExtension(fixture);
+    const extension = await chrome.installExtension(resolve('extension/.output/chrome-mv3'));
     const page = await chrome.newPage();
     await page.goto(`chrome-extension://${extension.id}/options.html`);
     await page.waitForSelector('#memory-toggle:not([disabled])');
@@ -43,6 +34,5 @@ test('扩展取得真实 MyMemory 译文，并把整页翻译挡在本机', { ti
     assert.equal(pageResult.code, 'MEMORY_SHORT_ONLY');
   } finally {
     await chrome?.close();
-    await rm(fixture, { recursive: true, force: true, maxRetries: 3 });
   }
 });
