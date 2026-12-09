@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import { chromeLanguage, detectSource } from '../translation/local';
+import { chromeLanguage, detectSource } from '../translation/language';
 import { displayBlock, findBlocks, paragraphBreak, restoreBlock, showsTranslation, type PageBlock } from '../translation/page-content';
 import { originalState, samePageUrl, type PageCommand, type PageMode, type PageState } from '../translation/page-state';
 import { defaultPreferences, engineNotice, getPageMode, type Engine } from '../translation/settings';

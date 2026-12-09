@@ -1,5 +1,4 @@
 import { browser } from 'wxt/browser';
-import { chromeLanguage, detectSource } from '../translation/local';
 import type { SelectionTransfer } from '../translation/selection-transfer';
 import { defaultPreferences, engineNames, engineNotice, selectionModeKey, sitePrefix, type SiteMode } from '../translation/settings';
 import { liveOfficialProvider, providerError } from '../translation/provider-settings';
@@ -216,8 +215,9 @@ function showCard(text: string) {
         settings.hidden = false;
         return;
       }
-      const sourceLanguage = await detectSource(text) ?? await detectSource(context)
-        ?? (document.documentElement.lang ? chromeLanguage(document.documentElement.lang) : undefined);
+      const sourceLanguage = await browser.runtime.sendMessage({
+        type: 'language:detect', text, context, pageLanguage: document.documentElement.lang,
+      });
       if (revision !== current) return;
       const targetLanguage = preferences.targetLanguage;
       transfer = { text, sourceLanguage, targetLanguage };

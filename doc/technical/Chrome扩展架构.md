@@ -19,7 +19,7 @@
 - 扩展在 manifest 的 `host_permissions` 里声明所有 `http` 和 `https` 网站，安装时一次授予，用户不需要逐站批准。划词脚本作为 `content_scripts` 在每个页面加载，向后台查询本页的划词方式：先取单站设置，再取设置页的全局默认值，未设置时为「显示译按钮」。方式为「手动右键」时脚本不响应选区。设置变化经 `storage.onChanged` 通知已打开的页面。整页翻译脚本仍只在用户操作后由 `scripting` 注入。早期版本按站点申请可选权限并动态注册脚本，升级时清掉旧注册。用户在 Chrome 的扩展管理页把网站访问权限改成「点击时」或指定网站后，其他网站只剩右键和工具栏入口。
 - `storage` 只保存非秘密设置。 `nativeMessaging` 供 Mac 助手连接使用。MyMemory 在用户启用后由后台脚本请求其固定 HTTPS 地址。官方 API 的网络连接由 Mac 助手发起。
 - Chrome 桌面端通过 `Translator.availability()` 识别支持情况。需要下载时，从扩展设置的「下载语言包并试译」点击直接调用 `create()`，并监听进度。Chrome 158 真实验证设置页和扩展 Service worker 都提供 Translator。设置页负责首次下载和试译，语言包就绪后的任务由复用同一扩展 origin 的 Service worker 执行。运行时继续探测能力，遇到不提供后台接口的浏览器时提示使用扩展设置页试译。
-- 目标语言统一使用 BCP 47。原文语言可自动识别并可手选覆盖，短选区结合同页语言提示，置信度不足时提示手选。Chrome 的简体语言代码用 `zh`，繁体用 `zh-Hant`，各服务的语言代码由自身规则转换。相同源目标语种直接保留原文。
+- 目标语言统一使用 BCP 47。原文语言可自动识别并可手选覆盖。识别逻辑在 `translation/language.ts`：优先用 Chrome 本机的 `LanguageDetector`（Chrome 138 起提供，短词也给出候选排序，首次使用时 Chrome 自动下载模型），不可用或模型未就绪时退回 `chrome.i18n.detectLanguage`（只对较长文本可信）。划词的识别由后台的 `language:detect` 消息完成，不受网页权限策略影响，依次采用：选区自身置信度不低于 0.7 的候选、周围文字、网页 `lang`、选区自身置信度不低于 0.2 的候选，都不行且全为拉丁字母时按英语，否则提示手选。每一步的语言都须与选区的书写系统相符，罗马化标签（如 `ar-Latn`）按该语言本来的文字判断，因此中文网页里的英文单词不会被当成中文。Chrome 的简体语言代码用 `zh`，繁体用 `zh-Hant`，各服务的语言代码由自身规则转换。相同源目标语种直接保留原文。
 
 [activeTab](https://developer.chrome.com/docs/extensions/develop/concepts/activeTab) · [跨域网络请求](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests) · [Chrome Translator](https://developer.chrome.com/docs/ai/translator-api) · [扩展后台生命周期](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle)
 

@@ -1,5 +1,3 @@
-import { browser } from 'wxt/browser';
-
 export type LanguagePair = { sourceLanguage: string; targetLanguage: string };
 type Availability = 'unavailable' | 'downloadable' | 'downloading' | 'available';
 type LocalErrorCode = 'UNSUPPORTED_LANGUAGE' | 'MODEL_NOT_READY' | 'LOCAL_UNAVAILABLE';
@@ -25,30 +23,6 @@ export class LocalTranslationError extends Error {
 
 function platformTranslator() {
   return (globalThis as typeof globalThis & { Translator?: ChromeTranslator }).Translator;
-}
-
-export async function detectSource(text: string): Promise<string | undefined> {
-  const sample = text.trim().slice(0, 2_000);
-  if (!sample) return undefined;
-  const result = await browser.i18n.detectLanguage(sample);
-  const candidate = result.languages[0];
-  if (!result.isReliable || !candidate || candidate.percentage < 70 || candidate.language === 'und') {
-    return undefined;
-  }
-  return chromeLanguage(candidate.language);
-}
-
-export function chromeLanguage(language: string): string | undefined {
-  let locale: Intl.Locale;
-  try {
-    locale = new Intl.Locale(language);
-  } catch {
-    return undefined;
-  }
-  if (locale.language === 'zh') {
-    return locale.script === 'Hant' || ['TW', 'HK', 'MO'].includes(locale.region ?? '') ? 'zh-Hant' : 'zh';
-  }
-  return locale.language;
 }
 
 export async function localAvailability(pair: LanguagePair): Promise<Availability> {

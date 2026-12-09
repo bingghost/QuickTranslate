@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
-import { detectSource, localAvailability, LocalTranslationError, translateLocally, type LanguagePair } from '../../translation/local';
+import { detectSource } from '../../translation/language';
+import { localAvailability, LocalTranslationError, translateLocally, type LanguagePair } from '../../translation/local';
 import { isSelectionTransfer, transferPrefix } from '../../translation/selection-transfer';
 import { languageNames } from '../../translation/settings';
 

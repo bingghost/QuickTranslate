@@ -3,6 +3,7 @@ import { translateLocally, LocalTranslationError, type LanguagePair } from '../t
 import { isSelectionTransfer, transferPrefix, type SelectionTransfer } from '../translation/selection-transfer';
 import { originalState, type PageCommand } from '../translation/page-state';
 import { getPreferences, getSiteMode, httpOrigin, isSiteMode, sitePrefix, type SiteMode } from '../translation/settings';
+import { detectSelection } from '../translation/language';
 import { nativeRequest } from '../translation/native-helper';
 import { allowedProvider, liveOfficialProvider } from '../translation/provider-settings';
 import { memoryConsentKey, memorySample, memoryTranslate } from '../translation/mymemory';
@@ -65,6 +66,11 @@ export default defineBackground(() => {
     }
     if (message?.type === 'translation:preferences') {
       void getPreferences(sender.tab?.id).then(respond, () => respond(undefined));
+      return true;
+    }
+    if (message?.type === 'language:detect' && [message.text, message.context, message.pageLanguage]
+      .every((value) => typeof value === 'string' && value.length <= 4_000)) {
+      void detectSelection(message.text, message.context, message.pageLanguage).then(respond, () => respond(undefined));
       return true;
     }
     if (message?.type === 'selection:site-mode') {

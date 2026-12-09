@@ -59,9 +59,15 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
           },
         };
       };
+      // Unavailable until a case sets testDetections, so earlier cases use chrome.i18n.
+      globalThis.LanguageDetector = {
+        async availability() { return globalThis.testDetections ? 'available' : 'unavailable'; },
+        async create() { return { async detect(text) { return globalThis.testDetections[text] ?? []; } }; },
+      };
       globalThis.Translator = {
         async availability() { return 'available'; },
-        async create() {
+        async create({ sourceLanguage, targetLanguage }) {
+          (globalThis.testPairs ??= []).push(sourceLanguage + '>' + targetLanguage);
           return {
             async translate(text) {
               (globalThis.testInputs ??= []).push(text);
@@ -124,6 +130,40 @@ test('Chrome 划词、右键整页、滚动队列与导航隔离', { timeout: 30
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), '浏览器');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('#huayue-selection'));
+
+    // 中文网页里的英文单词：周围文字和网页语言都是中文，仍应翻译而不是原样返回。
+    await page.evaluate(() => {
+      document.documentElement.lang = 'zh-CN';
+      document.querySelector('#word').innerHTML = '这里显示账户的每月额度和下次重置时间，<span id="inline">Browser</span> 是组织名称的一部分。';
+    });
+    await selectAndClick('inline');
+    await page.waitForFunction(() => document.querySelector('#huayue-selection')?.shadowRoot
+      ?.querySelector('#result').textContent === '浏览器');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('#huayue-selection'));
+
+    // 有 LanguageDetector 时用它的排序：可信的短词直接采用，罗马化的候选（ar-Latn）按原本文字跳过。
+    await worker.evaluate(() => {
+      globalThis.testPairs = [];
+      globalThis.testDetections = {
+        Danke: [{ detectedLanguage: 'de', confidence: 0.74 }],
+        Org: [{ detectedLanguage: 'ar-Latn', confidence: 0.37 }, { detectedLanguage: 'fr', confidence: 0.26 }],
+      };
+    });
+    for (const word of ['Danke', 'Org']) {
+      await page.$eval('#inline', (node, word) => { node.textContent = word; }, word);
+      await selectAndClick('inline');
+      await page.waitForFunction(() => document.querySelector('#huayue-selection')?.shadowRoot
+        ?.querySelector('#copy').hidden === false);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('#huayue-selection'));
+    }
+    assert.deepEqual(await worker.evaluate(() => globalThis.testPairs), ['de>zh', 'fr>zh']);
+    await worker.evaluate(() => { globalThis.testDetections = {}; });
+    await page.evaluate(() => {
+      document.documentElement.lang = 'en';
+      document.querySelector('#word').textContent = 'Browser';
+    });
 
     await selectAndClick('word', true);
     await page.waitForFunction(() => document.querySelector('#huayue-selection')?.shadowRoot
