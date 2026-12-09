@@ -183,7 +183,10 @@ export function restoreBlock(block: PageBlock) {
 
 export function displayBlock(block: PageBlock, mode: 'translation' | 'bilingual', lang: string) {
   restoreBlock(block);
+  // A block the site has changed since the last scan waits for the next one. Spacing alone
+  // leaves the text the same, but restoring would bring back the old characters.
   if (!block.translation || block.translation === block.text || !block.element.isConnected
+    || block.texts.some((node, index) => node.data !== block.originals[index])
     || readBlock(block.element).text !== block.text) return;
   // Translation only: the first piece of text carries the translation and the rest go blank, so
   // the site's own elements and styling stay. A text node cannot hold a paragraph break unless
